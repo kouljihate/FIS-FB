@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.81 - 2026-11-21
+
+### Changed
+- MP-4 now states 'MP1 reaches every sector' (EN/AR) and the Main Pipe page alert, confirm text and Auto Generate modal follow the same wording
+
+### Fixed
+- the Main Pipe generator no longer drops sectors, so the trunk is built from every sector entry (all scopes) instead of only the highest-elevation ones that fell inside a 20% elevation tolerance
+
 ## 0.4.80 - 2026-11-12
 
 ### Changed

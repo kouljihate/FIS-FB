@@ -26,7 +26,7 @@ from typing import List, Dict, Optional
 #   'well'    -> a water source whose spec ``type`` is 'well'
 #   'basin'   -> a water source whose spec ``type`` is 'basin'
 #   'mp1'     -> the single merged Main Pipe produced with ``scope='main'``
-#   'sectors' -> the highest-elevation entry sectors MP1 serves
+#   'sectors' -> the sector entries MP1 serves (all of them)
 #
 # Rule (c) states that Well and Basin are *alternative, equivalent* feeds into
 # MP1, so the same geometry/sizing rule applies whether the well or the basin
@@ -75,19 +75,18 @@ MAIN_PIPE_RULES = {
     },
     'MP-4': {
         'id': 'MP-4',
-        'name_en': 'MP1 covers highest-elevation entry sectors ONLY',
-        'name_ar': 'MP1 يغطي قطاعات الدخول الأعلى ارتفاعاً فقط',
+        'name_en': 'MP1 reaches every sector',
+        'name_ar': 'MP1 يصل إلى كل قطاع',
         'from': 'source',
         'to': 'sectors',
         'element': 'main_pipe',
         'condition': "piping generation scope is 'main'",
         'required': True,
-        'description_en': ('MP1 spans only the highest-elevation entry sectors; '
-                           'all lower sectors are fed from MP1 through sub/zone '
-                           'pipes rather than MP1 itself.'),
-        'description_ar': ('يمتد MP1 على قطاعات الدخول الأعلى ارتفاعاً فقط؛ '
-                           'تغذى كل القطاعات الأدنى من MP1 عبر الأنابيب الفرعية '
-                           'وأنابيب المناطق وليس عبر MP1 نفسه.'),
+        'description_en': ('MP1 reaches the entry of every sector, entering each '
+                           'one at its highest boundary point so no sector is '
+                           'left without a feed.'),
+        'description_ar': ('يصل MP1 إلى مدخل كل قطاع، ويدخل كل قطاع عند أعلى نقطة '
+                           'على حدوده حتى لا يبقى أي قطاع دون تغذية.'),
     },
 }
 

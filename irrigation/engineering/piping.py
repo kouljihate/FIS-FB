@@ -4,9 +4,9 @@ Builds a complete hierarchical irrigation piping network for a project:
 
     Basin / Well (source)
         -> Main Pipe (MP)  : a smooth sweep that leaves the water source and
-                             serves the entry of every highest-elevation
-                             sector in turn (Rules MP-1..MP-4); each leg is
-                             stored as its own Main Pipe element.
+                             serves the entry of every sector in turn
+                             (Rules MP-1..MP-4); each leg is stored as its
+                             own Main Pipe element.
         -> Zone Pipes (ZP) : from the MP to every zone centroid (nearest tap).
         -> Laterals / Drip : from the network to every tree row, so that
                              every tree is served without exception.
@@ -1052,17 +1052,17 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
       1. pipes follow sector boundaries only,
       2. the main pipe starts at the water source,
       3. it serves sectors only (zone pipes branch at sector entries),
-      4. it stays on the highest ground; low sectors are fed by a branch
-         zone pipe dropped from the high main pipe.
+      4. it stays on the highest ground of each sector, entering every
+         sector at its highest boundary point.
 
-    The trunk leaves the source towards the closest high entry and then
-    serves the remaining high sectors in order of bearing — a smooth sweep
-    around the water source instead of a tree over every boundary vertex.
-    Each leg of the sweep is one straight Main Pipe element (MP-1..MP-4).
+    The trunk leaves the source towards the closest entry and then serves
+    the remaining sectors in order of bearing — a smooth sweep around the
+    water source instead of a tree over every boundary vertex.  Each leg of
+    the sweep is one straight Main Pipe element (MP-1..MP-4).
 
-    When ``main_only`` is set, only the main spine over the highest sectors
-    is built: no branch pipes to lower sectors and no zone pipes inside the
-    sectors (those belong to the zone-pipe step).
+    The spine visits every sector entry, so no sector is left without a
+    feed.  When ``main_only`` is set, only that main spine is built (no zone
+    pipes or driplines — those belong to the next steps).
 
     When ``build_second`` is set, the Second Pipes (SP) are built instead of
     the zone pipes: each SP is the relay from the Main Pipe to a Zone
@@ -1140,16 +1140,12 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
     if not sector_data:
         return [], {}
 
-    # --- which sectors the main pipe serves (MP-4) ------------------------
-    # MP1 covers only the highest-elevation entry sectors; every lower
-    # sector is fed from MP1 through its own branch pipe.
-    entry_elev = {sid: graph.nodes[d['entry']][2]
-                  for sid, d in sector_data.items()}
-    max_entry = max(entry_elev.values())
-    drop_tol = opts.get('main_spine_tolerance_m')
-    if drop_tol is None:
-        drop_tol = max(1.0, (elevation_range or 0.0) * 0.2)
-    main_sids = [sid for sid, e in entry_elev.items() if e >= max_entry - drop_tol]
+    # --- the main pipe serves every sector (MP-4) -------------------------
+    # MP1 must reach the entry of every sector: a sector left out of the
+    # spine would have no feed at all in the main-pipe stage. Elevation still
+    # picks each entry point (highest ground) and drives sizing, but it no
+    # longer excludes lower sectors from the trunk.
+    main_sids = list(sector_data)
     main_set = set(main_sids)
 
     # --- connect the source to the nearest boundary node (MP-2 / MP-3) ---
@@ -1212,10 +1208,8 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
         sid = s['id']
         if sid in main_set:
             entry_net = net_of(d['entry'])
-        elif main_only:
-            # main-pipe-only scope drops nothing to the low sectors
-            continue
         else:
+            # A sector whose polygon was unavailable still gets a feed.
             x, y = d['entry_xy']
             tap = net.tap(x, y, kinds=('mp',))
             entry_net = net.add_node(x, y, 'sector', sector_id=sid)
