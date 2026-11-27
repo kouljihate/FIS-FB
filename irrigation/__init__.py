@@ -164,6 +164,8 @@ def create_app():
     from irrigation.estimation.routes import estimation_bp
     from irrigation.water.routes import water_bp
     from irrigation.report.routes import report_bp
+    from irrigation.followup.routes import followup_bp
+    from irrigation.analyses.routes import analyses_bp
     from irrigation.ops.routes import ops_bp
 
     app.register_blueprint(auth_bp)
@@ -178,6 +180,11 @@ def create_app():
     app.register_blueprint(estimation_bp, url_prefix='/estimation')
     app.register_blueprint(water_bp, url_prefix='/water')
     app.register_blueprint(report_bp, url_prefix='/report')
+    app.register_blueprint(followup_bp, url_prefix='/followup')
+    app.register_blueprint(followup_bp, url_prefix='/follow-up', name='followup_dash')
+    app.register_blueprint(followup_bp, url_prefix='/follow_up', name='followup_underscore')
+    app.register_blueprint(followup_bp, url_prefix='/followUp', name='followup_camel')
+    app.register_blueprint(analyses_bp, url_prefix='/analyses')
     # /healthz, /readyz and /ops/events: no prefix, no login, no project data.
     app.register_blueprint(ops_bp)
 
@@ -192,9 +199,10 @@ def create_app():
                 int(app.config.get('STATIC_CACHE_SECONDS') or 3600))
         return response
 
-    # A Project Owner reads their project through Map Overview, Estimation and
-    # Report only: the tabs that build it refuse a typed URL too.  Registered
-    # after the blueprints so the temporary-password redirect runs first.
+    # A Project Owner reads their project through Map Overview, Estimation,
+    # Report, Follow Up and Analyses only: the tabs that build it refuse a
+    # typed URL too.  Registered after the blueprints so the
+    # temporary-password redirect runs first.
     from irrigation.access import enforce_owner_scope
     app.before_request(enforce_owner_scope)
 

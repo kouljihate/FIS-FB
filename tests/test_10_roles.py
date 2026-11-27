@@ -180,8 +180,8 @@ def test_owner_tabs_are_map_overview_estimation_and_report(browser, dataset, req
         tabs = [text.strip() for text in
                 ui.page.locator('.project-workflow-nav .nav-link').all_inner_texts()]
         labels = ' | '.join(tabs)
-        assert len(tabs) == 3, f'a Project Owner should have three tabs, got {tabs!r}'
-        for wanted in ('Map Overview', 'Estimation', 'Report'):
+        assert len(tabs) == 4, f'a Project Owner should have four tabs, got {tabs!r}'
+        for wanted in ('Map Overview', 'Estimation', 'Report', 'Follow Up'):
             assert wanted in labels, f'the {wanted} tab is missing: {labels}'
         for hidden in ('Water Resource', 'Geometry', 'Pipes', 'Trees', 'Components',
                        'Validation', 'Project'):

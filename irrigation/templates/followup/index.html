@@ -1,0 +1,554 @@
+{% extends "base.html" %}
+
+{% block title %}Follow Up / المتابعة{% endblock %}
+
+{% macro zone_select(name, required=False) %}
+<select name="{{ name }}" class="form-select"{% if required %} required{% endif %}>
+    <option value="">— / —</option>
+    {% for zone in zones %}
+    <option value="{{ zone.sector_id }}:{{ zone.zone_id }}">{{ zone.label }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% block content %}
+<div class="wf-page-header mb-3">
+    <h2 class="wf-title-en">Follow Up</h2>
+    <i class="bi bi-clipboard2-pulse wf-icon" aria-hidden="true"></i>
+    <h2 class="wf-title-ar" lang="ar">المتابعة</h2>
+</div>
+
+<div class="mb-3">
+    <span class="badge bg-primary"><i class="bi bi-folder"></i> {{ project.name }}</span>
+    <span class="text-muted small ms-2">Track the growth of trees and crops over time / تتبع نمو الأشجار والمحاصيل مع مرور الوقت</span>
+</div>
+
+{% if section == 'soil' %}
+{#- 1. Soil analysis on every Sector/Zone -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-droplet-half"></i> 1. Soil analysis on every Sector/Zone / تحليل التربة في كل قطاع/منطقة</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#soilForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="soilForm">
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('followup.soil_add', project_id=project.id) }}">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Sector / Zone — القطاع / المنطقة</label>
+                        {{ zone_select('zone', True) }}
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date / التاريخ</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">pH / الحموضة</label>
+                        <input type="number" step="0.1" min="0" max="14" name="ph" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">EC (dS/m) / الملوحة</label>
+                        <input type="number" step="0.01" min="0" name="ec" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Organic matter (%) / المادة العضوية</label>
+                        <input type="number" step="0.1" min="0" name="om" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">N (ppm) / الآزوت</label>
+                        <input type="number" step="0.1" min="0" name="n" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">P (ppm) / الفوسفور</label>
+                        <input type="number" step="0.1" min="0" name="p" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">K (ppm) / البوتاسيوم</label>
+                        <input type="number" step="0.1" min="0" name="k" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>pH</th>
+                        <th>EC (dS/m)</th>
+                        <th>OM (%)</th>
+                        <th>N (ppm)</th>
+                        <th>P (ppm)</th>
+                        <th>K (ppm)</th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in soil_records %}
+                    <tr class="align-middle">
+                        <td>{{ record.id }}</td>
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.sector or '' }}{% if record.sector and record.zone %} — {% endif %}{{ record.zone or '' }}</td>
+                        <td class="text-center latin-number">{{ '%.1f'|format(record.get('ph')) if record.get('ph') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.2f'|format(record.get('ec')) if record.get('ec') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.1f'|format(record.get('om')) if record.get('om') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('n')) if record.get('n') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('p')) if record.get('p') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('k')) if record.get('k') is not none else '—' }}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                        <td class="text-center">
+                            <form method="POST" action="{{ url_for('followup.soil_remove', project_id=project.id) }}"
+                                  onsubmit="return confirm('Remove this analysis? / إزالة هذا التحليل؟');">
+                                <input type="hidden" name="record_id" value="{{ record.id }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger" title="Remove / إزالة">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-4">
+                            No soil analysis yet / لا يوجد تحليل تربة بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="11" class="text-center">Total analyses / إجمالي التحاليل: {{ soil_records|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'water' %}
+{#- 2. Water analysis on every water point -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-water"></i> 2. Water analysis on every water point / تحليل الماء في كل نقطة ماء</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#waterForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="waterForm">
+        <div class="card-body">
+            {% if not water_points %}
+            <p class="text-muted mb-3">No water point on the project yet — add them in Water Resource /
+                لا توجد نقطة ماء بعد، أضفها من الموارد المائية</p>
+            {% endif %}
+            <form method="POST" action="{{ url_for('followup.water_add', project_id=project.id) }}">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Water point / نقطة الماء</label>
+                        <select name="source" class="form-select" required>
+                            <option value="">— / —</option>
+                            {% for point in water_points %}
+                            <option value="{{ point.id }}">{{ point.name }} ({{ point.type }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date / التاريخ</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">pH / الحموضة</label>
+                        <input type="number" step="0.1" min="0" max="14" name="ph" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">EC (dS/m) / الملوحة</label>
+                        <input type="number" step="0.01" min="0" name="ec" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">TDS (ppm)</label>
+                        <input type="number" step="1" min="0" name="tds" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Hardness (mg/L) / العسر</label>
+                        <input type="number" step="1" min="0" name="hardness" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Nitrate (ppm) / النترات</label>
+                        <input type="number" step="0.1" min="0" name="nitrate" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Water point<br><span class="ar-text">نقطة الماء</span></th>
+                        <th>pH</th>
+                        <th>EC (dS/m)</th>
+                        <th>TDS (ppm)</th>
+                        <th>Hardness (mg/L)</th>
+                        <th>Nitrate (ppm)</th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in water_records %}
+                    <tr class="align-middle">
+                        <td>{{ record.id }}</td>
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.source or '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.1f'|format(record.get('ph')) if record.get('ph') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.2f'|format(record.get('ec')) if record.get('ec') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('tds')) if record.get('tds') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('hardness')) if record.get('hardness') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('nitrate')) if record.get('nitrate') is not none else '—' }}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                        <td class="text-center">
+                            <form method="POST" action="{{ url_for('followup.water_remove', project_id=project.id) }}"
+                                  onsubmit="return confirm('Remove this analysis? / إزالة هذا التحليل؟');">
+                                <input type="hidden" name="record_id" value="{{ record.id }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger" title="Remove / إزالة">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-4">
+                            No water analysis yet / لا يوجد تحليل ماء بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="10" class="text-center">Total analyses / إجمالي التحاليل: {{ water_records|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'history' %}
+{#- 3. History of Visit -#}
+<div class="card shadow-sm">
+    <div class="card-header">
+        <strong><i class="bi bi-clock-history"></i> 3. History of Visit / سجل الزيارات</strong>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Date / time<br><span class="ar-text">التاريخ والوقت</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>Tree / Crop<br><span class="ar-text">الشجرة / المحصول</span></th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                        <th>Photo<br><span class="ar-text">صورة</span></th>
+                        <th>Audio<br><span class="ar-text">تسجيل صوتي</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in visits %}
+                    <tr class="align-middle">
+                        <td>{{ record.id }}</td>
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.sector or '' }}{% if record.sector and record.zone %} — {% endif %}{{ record.zone or '' }}</td>
+                        <td>{{ record.plant or '—' }}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                        <td class="text-center">
+                            {% if record.photo %}
+                            <a href="{{ url_for('auth.uploaded_file', filename=record.photo) }}" target="_blank">
+                                <img src="{{ url_for('auth.uploaded_file', filename=record.photo) }}"
+                                     alt="Visit photo" style="max-height: 54px; border-radius: 4px;">
+                            </a>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td style="min-width: 180px;">
+                            {% if record.audio %}
+                            <audio controls preload="none" style="height: 34px; width: 100%;"
+                                   src="{{ url_for('auth.uploaded_file', filename=record.audio) }}"></audio>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">
+                            No visit recorded yet / لا توجد زيارة مسجلة بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="7" class="text-center">Total visits / إجمالي الزيارات: {{ visits|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'visit' %}
+{#- 4. Visit: photo of tree/crop + timestamp + notes (audio + text) -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-camera"></i> 4. Visit: photo of tree/crop + timestamp + notes (audio + text) /
+            زيارة: صورة الشجرة أو المحصول + الوقت + ملاحظات (صوت ونص)</strong>
+    </div>
+    <div class="card-body">
+        <form method="POST" enctype="multipart/form-data"
+              action="{{ url_for('followup.visit_add', project_id=project.id) }}">
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label">Date and time / التاريخ والوقت</label>
+                    <input type="datetime-local" name="date" class="form-control" value="{{ now }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Sector / Zone — القطاع / المنطقة</label>
+                    {{ zone_select('zone') }}
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Tree / Crop / الشجرة / المحصول</label>
+                    <input type="text" name="plant" class="form-control" placeholder="Olive / زيتون">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Photo of tree/crop / صورة الشجرة أو المحصول</label>
+                    <input type="file" name="photo" class="form-control" accept="image/*" capture="environment">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Audio note (file or record) / ملاحظة صوتية</label>
+                    <input type="file" name="audio" id="visitAudio" class="form-control"
+                           accept="audio/*" capture>
+                    <div class="d-flex align-items-center gap-2 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="recordBtn">
+                            <i class="bi bi-mic"></i> Record / تسجيل
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="stopBtn" disabled>
+                            <i class="bi bi-stop-circle"></i> Stop / إيقاف
+                        </button>
+                        <span class="text-muted small" id="recordStatus"></span>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Notes / ملاحظات</label>
+                    <textarea name="notes" rows="3" class="form-control"
+                              placeholder="Growth, leaves, fruit, problems... / النمو، الأوراق، الثمار، المشاكل"></textarea>
+                </div>
+            </div>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save visit / حفظ الزيارة</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong>Recorded visits / الزيارات المسجلة</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Timestamp<br><span class="ar-text">التاريخ والوقت</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>Tree / Crop<br><span class="ar-text">الشجرة / المحصول</span></th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                        <th>Photo<br><span class="ar-text">صورة</span></th>
+                        <th>Audio<br><span class="ar-text">صوت</span></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in visits %}
+                    <tr class="align-middle">
+                        <td>{{ record.id }}</td>
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.sector or '' }}{% if record.sector and record.zone %} — {% endif %}{{ record.zone or '' }}</td>
+                        <td>{{ record.plant or '—' }}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                        <td class="text-center">
+                            {% if record.photo %}
+                            <a href="{{ url_for('auth.uploaded_file', filename=record.photo) }}" target="_blank">
+                                <img src="{{ url_for('auth.uploaded_file', filename=record.photo) }}"
+                                     alt="Visit photo" style="max-height: 54px; border-radius: 4px;">
+                            </a>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td style="min-width: 180px;">
+                            {% if record.audio %}
+                            <audio controls preload="none" style="height: 34px; width: 100%;"
+                                   src="{{ url_for('auth.uploaded_file', filename=record.audio) }}"></audio>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                            <form method="POST" action="{{ url_for('followup.visit_remove', project_id=project.id) }}"
+                                  onsubmit="return confirm('Remove this visit? / إزالة هذه الزيارة؟');">
+                                <input type="hidden" name="record_id" value="{{ record.id }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger" title="Remove / إزالة">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No visit recorded yet / لا توجد زيارة مسجلة بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'suggest' %}
+{#- 5. Suggest what is needed for the soil according to plants -#}
+<div class="card shadow-sm">
+    <div class="card-header">
+        <strong><i class="bi bi-lightbulb"></i> 5. Suggest what is needed for the soil according to plants /
+            اقتراح احتياجات التربة حسب النباتات</strong>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Tree / Crop<br><span class="ar-text">الشجرة / المحصول</span></th>
+                        <th>Trees<br><span class="ar-text">العدد</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>pH target<br><span class="ar-text">الحموضة المطلوبة</span></th>
+                        <th>N</th>
+                        <th>P</th>
+                        <th>K</th>
+                        <th>What the soil needs / احتياجات التربة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in suggestions %}
+                    <tr class="align-middle">
+                        <td><strong>{{ row.plant }}</strong></td>
+                        <td class="text-center latin-number">{{ row.trees }}</td>
+                        <td>{{ row.zones }}</td>
+                        <td class="text-center latin-number">{{ row.ph }}</td>
+                        <td class="text-center">{{ row.n }}</td>
+                        <td class="text-center">{{ row.p }}</td>
+                        <td class="text-center">{{ row.k }}</td>
+                        <td>
+                            <div class="small text-muted mb-1">{{ row.advice }}</div>
+                            <ul class="mb-0 ps-3 small">
+                                {% for note in row.notes %}
+                                <li>{{ note }}</li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No tree or crop on the project yet — plant the Trees tab first /
+                            لا توجد أشجار أو محاصيل بعد، أضفها من تبويب الأشجار
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if section == 'visit' %}
+<script>
+// Record an audio note in the browser and attach it to the visit form, so a
+// visit can be described by voice as well as by text.
+document.addEventListener('DOMContentLoaded', function() {
+    const input = document.getElementById('visitAudio');
+    const start = document.getElementById('recordBtn');
+    const stop = document.getElementById('stopBtn');
+    const status = document.getElementById('recordStatus');
+    if (!input || !start || !navigator.mediaDevices) {
+        if (start) start.disabled = true;
+        if (status) status.textContent = 'Recording is not available in this browser / التسجيل غير متاح';
+        return;
+    }
+
+    let recorder = null;
+    let chunks = [];
+
+    start.addEventListener('click', async function() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+            chunks = [];
+            recorder = new MediaRecorder(stream);
+            recorder.ondataavailable = function(event) {
+                if (event.data && event.data.size) chunks.push(event.data);
+            };
+            recorder.onstop = function() {
+                stream.getTracks().forEach(track => track.stop());
+                const blob = new Blob(chunks, {type: recorder.mimeType || 'audio/webm'});
+                const name = 'visit-note.' + ((blob.type.indexOf('ogg') >= 0) ? 'ogg' : 'webm');
+                try {
+                    const file = new File([blob], name, {type: blob.type});
+                    const transfer = new DataTransfer();
+                    transfer.items.add(file);
+                    input.files = transfer.files;
+                    status.textContent = 'Audio attached / تم إرفاق التسجيل';
+                } catch (err) {
+                    status.textContent = 'Could not attach the recording / تعذر إرفاق التسجيل';
+                }
+            };
+            recorder.start();
+            start.disabled = true;
+            stop.disabled = false;
+            status.textContent = 'Recording… / جار التسجيل';
+        } catch (err) {
+            status.textContent = 'Microphone refused / تم رفض الميكروفون';
+        }
+    });
+
+    stop.addEventListener('click', function() {
+        if (recorder && recorder.state !== 'inactive') recorder.stop();
+        start.disabled = false;
+        stop.disabled = true;
+        status.textContent = '';
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

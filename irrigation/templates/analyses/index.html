@@ -1,0 +1,691 @@
+{% extends "base.html" %}
+
+{% block title %}Analyses / التحاليل{% endblock %}
+
+{# The Soil Quality Index of one analysis: 0-100 with its class. #}
+{% macro score_badge(index) %}
+{% if index %}
+<span class="badge bg-{{ index.tone }}{% if index.tone == 'warning' %} text-dark{% endif %}"
+      title="SQI {{ '%.3f'|format(index.score) }}">
+    {{ '%.1f'|format(index.percent) }} / 100 · {{ index.label }} / {{ index.label_ar }}
+</span>
+{% else %}
+<span class="badge bg-secondary">No score / لا نتيجة</span>
+{% endif %}
+{% endmacro %}
+
+{# A verdict badge for a water reading. #}
+{% macro badge(status) %}
+{% set label = {'success': 'OK / جيد', 'warning': 'Watch / مراقبة',
+                'danger': 'Fix / معالجة', 'secondary': 'No data / لا بيانات'} %}
+<span class="badge bg-{{ 'success' if status == 'success' else
+                        'warning text-dark' if status == 'warning' else
+                        'danger' if status == 'danger' else 'secondary' }}">
+    {{ label.get(status, status) }}
+</span>
+{% endmacro %}
+
+{% macro findings(items) %}
+<ul class="mb-0 ps-3 small">
+    {% for kind, text in items %}
+    <li class="text-{{ 'danger' if kind == 'danger' else
+                        'warning' if kind == 'warning' else
+                        'muted' if kind == 'secondary' else 'success' }}">{{ text }}</li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+
+{% block content %}
+<div class="wf-page-header mb-3">
+    <h2 class="wf-title-en">Analyses</h2>
+    <i class="bi bi-clipboard-data wf-icon" aria-hidden="true"></i>
+    <h2 class="wf-title-ar" lang="ar">التحاليل</h2>
+</div>
+
+<div class="mb-3">
+    <span class="badge bg-primary"><i class="bi bi-folder"></i> {{ project.name }}</span>
+    <span class="text-muted small ms-2">Every analysis recorded, and the soil score it gives /
+        كل تحليل مسجل والنتيجة التي يعطيها للتربة</span>
+</div>
+
+{% if section == 'water' %}
+{#- 1. Water: every analysis, and the verdict of the last one per point -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-water"></i> Water analysis on every water point /
+            تحليل الماء في كل نقطة ماء</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#waterForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="waterForm">
+        <div class="card-body">
+            {% if not water_points %}
+            <p class="text-muted mb-3">No water point on the project yet — add them in Water Resource /
+                لا توجد نقطة ماء بعد، أضفها من الموارد المائية</p>
+            {% endif %}
+            <form method="POST" action="{{ url_for('followup.water_add', project_id=project.id) }}">
+                <input type="hidden" name="next" value="analyses">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Water point / نقطة الماء</label>
+                        <select name="source" class="form-select" required>
+                            <option value="">— / —</option>
+                            {% for point in water_points %}
+                            <option value="{{ point.id }}">{{ point.name }} ({{ point.type }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date / التاريخ</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">pH / الحموضة</label>
+                        <input type="number" step="0.1" min="0" max="14" name="ph" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">EC (dS/m) / الملوحة</label>
+                        <input type="number" step="0.01" min="0" name="ec" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">TDS (ppm)</label>
+                        <input type="number" step="1" min="0" name="tds" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Hardness (mg/L) / العسر</label>
+                        <input type="number" step="1" min="0" name="hardness" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Nitrate (ppm) / النترات</label>
+                        <input type="number" step="0.1" min="0" name="nitrate" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong>Last analysis per water point /
+        آخر تحليل لكل نقطة ماء</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Water point<br><span class="ar-text">نقطة الماء</span></th>
+                        <th>Analyses<br><span class="ar-text">التحاليل</span></th>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>pH</th>
+                        <th>EC (dS/m)</th>
+                        <th>TDS (ppm)</th>
+                        <th>Hardness (mg/L)</th>
+                        <th>Nitrate (ppm)</th>
+                        <th>Verdict<br><span class="ar-text">الحكم</span></th>
+                        <th>Findings<br><span class="ar-text">الملاحظات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in water_rows %}
+                    <tr class="align-middle">
+                        <td><strong>{{ row.name }}</strong>
+                            <div class="small text-muted">{{ row.kind }}</div></td>
+                        <td class="text-center latin-number">{{ row.analyses }}</td>
+                        <td class="latin-number">{{ row.date }}</td>
+                        <td class="text-center latin-number">{{ row.ph }}</td>
+                        <td class="text-center latin-number">{{ row.ec }}</td>
+                        <td class="text-center latin-number">{{ row.tds }}</td>
+                        <td class="text-center latin-number">{{ row.hardness }}</td>
+                        <td class="text-center latin-number">{{ row.nitrate }}</td>
+                        <td class="text-center">{{ badge(row.status) }}</td>
+                        <td>{{ findings(row.findings) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-4">
+                            No water point on the project yet — add them in Water Resource /
+                            لا توجد نقطة ماء بعد، أضفها من الموارد المائية
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="10" class="text-center">Water points / نقاط الماء:
+                        {{ water_rows|length }} — analyses / التحاليل: {{ water_total }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong><i class="bi bi-clock-history"></i> Every water analysis /
+        كل تحاليل الماء</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Water point<br><span class="ar-text">نقطة الماء</span></th>
+                        <th>pH</th>
+                        <th>EC (dS/m)</th>
+                        <th>TDS (ppm)</th>
+                        <th>Hardness (mg/L)</th>
+                        <th>Nitrate (ppm)</th>
+                        <th>Verdict<br><span class="ar-text">الحكم</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in water_history %}
+                    <tr class="align-middle">
+                        <td class="latin-number">{{ row.date }}</td>
+                        <td>{{ row.name }}</td>
+                        <td class="text-center latin-number">{{ row.ph }}</td>
+                        <td class="text-center latin-number">{{ row.ec }}</td>
+                        <td class="text-center latin-number">{{ row.tds }}</td>
+                        <td class="text-center latin-number">{{ row.hardness }}</td>
+                        <td class="text-center latin-number">{{ row.nitrate }}</td>
+                        <td class="text-center">{{ badge(row.status) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No water analysis recorded yet / لا يوجد تحليل ماء مسجل بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if water_total > history_limit %}
+                <tfoot class="table-light">
+                    <tr><th colspan="8" class="text-center small text-muted">
+                        Showing the last {{ history_limit }} of {{ water_total }} /
+                        تظهر آخر {{ history_limit }} من {{ water_total }}</th></tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'soil' %}
+{#- 2. Soil: the SQI of every analysis, and the score of zone, sector and land -#}
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="h3 mb-0 latin-number">{{ land.analyses }}</div>
+                <div class="small text-muted">Analyses recorded / التحاليل المسجلة</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                {% if land.index %}
+                <div class="h3 mb-1 latin-number">{{ '%.1f'|format(land.index.percent) }} / 100</div>
+                <div class="small">{{ score_badge(land.index) }}</div>
+                <div class="small text-muted">Land score (SQI) / نتيجة الأرض</div>
+                {% else %}
+                <div class="h3 mb-0">—</div>
+                <div class="small text-muted">No score yet / لا نتيجة بعد</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="h3 mb-0 latin-number">{{ land.scored }} / {{ land.zones }}</div>
+                <div class="small text-muted">Zones scored / المناطق المحسوبة</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                {% if land.weakest %}
+                <div class="h6 mb-1">{{ land.weakest.label }}</div>
+                {{ score_badge(land.weakest.index) }}
+                <div class="small text-muted">Weakest zone / أضعف منطقة</div>
+                {% else %}
+                <div class="h6 mb-0">—</div>
+                <div class="small text-muted">Weakest zone / أضعف منطقة</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-droplet-half"></i> Soil analysis on every Sector/Zone /
+            تحليل التربة في كل قطاع/منطقة</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#soilForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="soilForm">
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('followup.soil_add', project_id=project.id) }}">
+                <input type="hidden" name="next" value="analyses">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Sector / Zone — القطاع / المنطقة</label>
+                        <select name="zone" class="form-select" required>
+                            <option value="">— / —</option>
+                            {% for zone in zones %}
+                            <option value="{{ zone.sector_id }}:{{ zone.zone_id }}">{{ zone.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date / التاريخ</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">pH / الحموضة</label>
+                        <input type="number" step="0.1" min="0" max="14" name="ph" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">EC (dS/m) / الملوحة</label>
+                        <input type="number" step="0.01" min="0" name="ec" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Organic matter (%) / المادة العضوية</label>
+                        <input type="number" step="0.1" min="0" name="om" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">N (ppm) / الآزوت</label>
+                        <input type="number" step="0.1" min="0" name="n" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">P (ppm) / الفوسفور</label>
+                        <input type="number" step="0.1" min="0" name="p" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">K (ppm) / البوتاسيوم</label>
+                        <input type="number" step="0.1" min="0" name="k" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-grid"></i> Score per sector /
+        النتيجة لكل قطاع</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Sector<br><span class="ar-text">القطاع</span></th>
+                        <th>Zones<br><span class="ar-text">المناطق</span></th>
+                        <th>Zones scored<br><span class="ar-text">مناطق محسوبة</span></th>
+                        <th>Score (SQI)<br><span class="ar-text">النتيجة</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in sector_rows %}
+                    <tr class="align-middle">
+                        <td><strong>{{ row.sector }}</strong></td>
+                        <td class="text-center latin-number">{{ row.zones }}</td>
+                        <td class="text-center latin-number">{{ row.scored }}</td>
+                        <td>{{ score_badge(row.index) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-3">
+                            No sector yet / لا يوجد قطاع بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-bounding-box"></i> Score per zone /
+        النتيجة لكل منطقة</strong>
+        <div class="small text-muted mt-1">Each zone is scored on its last analysis /
+            تحسب كل منطقة على آخر تحليل لها</div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>Analyses<br><span class="ar-text">التحاليل</span></th>
+                        <th>Last<br><span class="ar-text">آخر تحليل</span></th>
+                        <th>pH</th>
+                        <th>EC</th>
+                        <th>OM (%)</th>
+                        <th>N</th>
+                        <th>P</th>
+                        <th>K</th>
+                        <th>Score<br><span class="ar-text">النتيجة</span></th>
+                        <th>Trend<br><span class="ar-text">الاتجاه</span></th>
+                        <th>Limiting indicator / المحدد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in zone_rows %}
+                    <tr class="align-middle">
+                        <td><strong>{{ row.label }}</strong></td>
+                        <td class="text-center latin-number">{{ row.analyses }}</td>
+                        <td class="latin-number">{{ row.date }}</td>
+                        <td class="text-center latin-number">{{ row.ph }}</td>
+                        <td class="text-center latin-number">{{ row.ec }}</td>
+                        <td class="text-center latin-number">{{ row.om }}</td>
+                        <td class="text-center latin-number">{{ row.n }}</td>
+                        <td class="text-center latin-number">{{ row.p }}</td>
+                        <td class="text-center latin-number">{{ row.k }}</td>
+                        <td>{{ score_badge(row.index) }}</td>
+                        <td class="text-center latin-number">
+                            {% if row.delta is none %}
+                            <span class="text-muted">—</span>
+                            {% elif row.delta > 0 %}
+                            <span class="text-success"><i class="bi bi-arrow-up-right"></i> +{{ '%.1f'|format(row.delta) }}</span>
+                            {% elif row.delta < 0 %}
+                            <span class="text-danger"><i class="bi bi-arrow-down-right"></i> {{ '%.1f'|format(row.delta) }}</span>
+                            {% else %}
+                            <span class="text-muted">0.0</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row.index %}
+                            <div class="small">{{ row.index.weakest.label }} /
+                                {{ row.index.weakest.label_ar }}
+                                <span class="text-muted latin-number">({{ '%.1f'|format(row.index.weakest.score_percent) }}%)</span>
+                            </div>
+                            <div class="small text-muted latin-number">
+                                {{ row.index.measured }}/{{ row.index.total }} indicators measured
+                            </div>
+                            {% else %}
+                            <span class="text-muted small">No analysis / لا تحليل</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="12" class="text-center text-muted py-4">
+                            No sector or zone on the project yet — build them in Geometry /
+                            لا توجد قطاعات أو مناطق بعد، أنشئها من الهندسة
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-clock-history"></i> Every soil analysis /
+        كل تحاليل التربة</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>pH</th>
+                        <th>EC</th>
+                        <th>OM (%)</th>
+                        <th>N</th>
+                        <th>P</th>
+                        <th>K</th>
+                        <th>Score<br><span class="ar-text">النتيجة</span></th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in soil_rows %}
+                    <tr class="align-middle">
+                        <td class="latin-number">{{ row.date }}</td>
+                        <td>{{ row.label }}</td>
+                        <td class="text-center latin-number">{{ row.ph }}</td>
+                        <td class="text-center latin-number">{{ row.ec }}</td>
+                        <td class="text-center latin-number">{{ row.om }}</td>
+                        <td class="text-center latin-number">{{ row.n }}</td>
+                        <td class="text-center latin-number">{{ row.p }}</td>
+                        <td class="text-center latin-number">{{ row.k }}</td>
+                        <td>{{ score_badge(row.index) }}</td>
+                        <td class="small">{{ row.notes }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-4">
+                            No soil analysis recorded yet / لا يوجد تحليل تربة مسجل بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if soil_total > history_limit %}
+                <tfoot class="table-light">
+                    <tr><th colspan="10" class="text-center small text-muted">
+                        Showing the last {{ history_limit }} of {{ soil_total }} /
+                        تظهر آخر {{ history_limit }} من {{ soil_total }}</th></tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if land.weakest and land.weakest.index %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-calculator"></i> Score breakdown —
+        {{ land.weakest.label }} / تفصيل النتيجة</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Indicator<br><span class="ar-text">المؤشر</span></th>
+                        <th>Measured<br><span class="ar-text">القيمة</span></th>
+                        <th>Score (0–1)<br><span class="ar-text">النقطة</span></th>
+                        <th>Weight<br><span class="ar-text">الوزن</span></th>
+                        <th>Score × weight<br><span class="ar-text">النقطة × الوزن</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for part in land.weakest.index.parts %}
+                    <tr class="align-middle{% if part.score is none %} text-muted{% endif %}">
+                        <td>{{ part.label }}<div class="small text-muted">{{ part.label_ar }}</div></td>
+                        <td class="latin-number">{{ part.value_text }}</td>
+                        <td class="latin-number">{{ '%.2f'|format(part.score) if part.score is not none else '—' }}</td>
+                        <td class="latin-number">{{ '%.0f'|format(part.weight_percent) }}%</td>
+                        <td class="latin-number">{{ '%.3f'|format(part.contribution) if part.contribution is not none else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="4" class="text-end">SQI = Σ(score × weight) / Σ(weight)</th>
+                        <th class="latin-number">{{ '%.3f'|format(land.weakest.index.score) }} →
+                            {{ '%.1f'|format(land.weakest.index.percent) }} / 100</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-sliders"></i> Index constants (SQI) / ثوابت المؤشر</strong>
+        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse"
+                data-bs-target="#indexConstants" title="Show / إظهار">
+            <i class="bi bi-chevron-down"></i>
+        </button>
+    </div>
+    <div class="collapse" id="indexConstants">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead>
+                        <tr>
+                            <th>Indicator<br><span class="ar-text">المؤشر</span></th>
+                            <th>Scoring rule<br><span class="ar-text">قاعدة الحساب</span></th>
+                            <th>K constants<br><span class="ar-text">الثوابت</span></th>
+                            <th>Weight<br><span class="ar-text">الوزن</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for indicator in indicators %}
+                        <tr class="align-middle">
+                            <td>{{ indicator.label }}<div class="small text-muted">{{ indicator.label_ar }}</div></td>
+                            <td class="small">{{ indicator.rule_label }}</td>
+                            <td class="small latin-number">
+                                {% if indicator.rule == 'optimum' %}
+                                {{ indicator.min }} → 0, {{ indicator.low }}–{{ indicator.high }} → 1, {{ indicator.max }} → 0
+                                {% else %}
+                                {{ indicator.min }} → {{ 1 if indicator.rule == 'less' else 0 }},
+                                {{ indicator.max }} → {{ 0 if indicator.rule == 'less' else 1 }}
+                                {% endif %}
+                            </td>
+                            <td class="latin-number">{{ '%.0f'|format(indicator.weight * 100) }}%</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-3 small text-muted">
+                SQI = Σ(score<sub>i</sub> × weight<sub>i</sub>) / Σ(weight<sub>i</sub> of the
+                measured indicators). Classes: 0.80–1.00 very good, 0.60–0.79 good,
+                0.40–0.59 moderate, 0.20–0.39 poor, 0.00–0.19 very poor. The constants live in
+                <code>irrigation/analyses/scoring.py</code> /
+                المؤشر مرجح بثوابت محلية، عدلها في ملف الحساب لتغيير كل النتائج
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+{#- 3. Synthes: soil and water together, zone by zone -#}
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="h3 mb-0 latin-number">{{ summary.zones }}</div>
+                <div class="small text-muted">Zones / المناطق</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="h3 mb-0 latin-number">{{ summary.analysed }}</div>
+                <div class="small text-muted">Zones with a soil analysis / مناطق محللة</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                {% if summary.index %}
+                <div class="h3 mb-1 latin-number">{{ '%.1f'|format(summary.index.percent) }} / 100</div>
+                <div class="small">{{ score_badge(summary.index) }}</div>
+                <div class="small text-muted">Land score (SQI) / نتيجة الأرض</div>
+                {% else %}
+                <div class="h3 mb-0">—</div>
+                <div class="small text-muted">No score yet / لا نتيجة بعد</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                {{ badge(summary.water_status) }}
+                <div class="small text-muted mt-1">Worst water: {{ summary.water_name }} /
+                    أشد الماء</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header">
+        <strong><i class="bi bi-diagram-3"></i> Synthes: soil and water together /
+            التركيب: التربة والماء معا</strong>
+        <div class="small text-muted mt-1">
+            The water has no zone yet, so every zone is judged against the reading that needs
+            the most care / لا يوجد ربط بين الماء والمنطقة، لذا تقارن كل منطقة بأشد قراءة
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>Plants<br><span class="ar-text">النباتات</span></th>
+                        <th>Soil score<br><span class="ar-text">نتيجة التربة</span></th>
+                        <th>Soil pH / EC</th>
+                        <th>Water pH / EC</th>
+                        <th>Verdict<br><span class="ar-text">الحكم</span></th>
+                        <th>What to do<br><span class="ar-text">ما يجب عمله</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in synthesis_rows %}
+                    <tr class="align-middle">
+                        <td><strong>{{ row.label }}</strong>
+                            <div class="small text-muted latin-number">{{ row.soil_date }}</div></td>
+                        <td>{{ row.plants }}</td>
+                        <td>{{ score_badge(row.index) }}</td>
+                        <td class="text-center latin-number">{{ row.soil_ph }} / {{ row.soil_ec }}</td>
+                        <td class="text-center">
+                            <div class="latin-number">{{ row.water_ph }} / {{ row.water_ec }}</div>
+                            <div class="small text-muted">{{ row.water_name }}</div>
+                        </td>
+                        <td class="text-center">{{ badge(row.status) }}</td>
+                        <td>
+                            <ul class="mb-0 ps-3 small">
+                                {% for action in row.actions %}
+                                <li>{{ action }}</li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">
+                            No sector or zone on the project yet — build them in Geometry /
+                            لا توجد قطاعات أو مناطق بعد، أنشئها من الهندسة
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

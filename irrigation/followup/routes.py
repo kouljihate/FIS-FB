@@ -1,0 +1,652 @@
+"""Follow Up tab: track the growth of trees/crops over time.
+
+Sub-sections (after Report):
+  1. Soil analysis on every Sector/Zone
+  2. Water analysis on every water point
+  3. History of Visit
+  4. Visit: photo of tree/crop + timestamp + notes (audio + text)
+  5. Suggest what is needed for the soil according to the plants
+
+The records are kept on the project document, under ``project.followup``::
+
+    followup.soil[]   {id, date, sector, zone, ph, ec, om, n, p, k, notes}
+    followup.water[]  {id, date, source, ph, ec, tds, hardness, nitrate, notes}
+    followup.visits[] {id, date, sector, zone, plant, notes, photo, audio}
+
+The visit photo and its audio note are stored under ``uploads/followup/<id>/``
+and served by the application's own ``auth.uploaded_file`` route.
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+
+from flask import (Blueprint, current_app, flash, redirect, render_template,
+                   request, url_for)
+from flask_login import login_required
+
+from irrigation.access import require_project
+from irrigation.extensions import mongo
+
+followup_bp = Blueprint('followup', __name__, url_prefix='/followup')
+
+SECTIONS = ('soil', 'water', 'history', 'visit', 'suggest')
+
+PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
+AUDIO_EXTENSIONS = ('.webm', '.mp3', '.wav', '.ogg', '.m4a', '.mp4', '.aac')
+
+
+# ---------------------------------------------------------------------------
+# Project and record helpers
+# ---------------------------------------------------------------------------
+def _project_or_redirect(project_id):
+    project = require_project(project_id)
+    if not project:
+        return None
+    project['_id'] = str(project['_id'])
+    return project
+
+
+def _records(project):
+    """The project's follow-up records, one list per section."""
+    raw = project.get('followup')
+    if not isinstance(raw, dict):
+        raw = {}
+    data = {}
+    for key in ('soil', 'water', 'visits'):
+        value = raw.get(key)
+        data[key] = ([dict(record) for record in value if isinstance(record, dict)]
+                     if isinstance(value, list) else [])
+    return data
+
+
+def _save(project_id, project, data):
+    mongo.db.projects.update_one({'id': project_id}, {'$set': {'followup': data}})
+    project['followup'] = data
+
+
+def _next_id(records):
+    used = [record['id'] for record in records
+            if isinstance(record.get('id'), int)]
+    return (max(used) + 1) if used else 1
+
+
+def _zones(project):
+    """Every zone of the project, with its sector, as a flat list."""
+    zones = []
+    for sector in project.get('sectors') or []:
+        if not isinstance(sector, dict):
+            continue
+        sector_name = (sector.get('short_name') or sector.get('name_en')
+                       or sector.get('name') or 'Sector %s' % sector.get('id'))
+        for zone in sector.get('zones') or []:
+            if not isinstance(zone, dict):
+                continue
+            zone_name = (zone.get('short_name') or zone.get('name_en')
+                         or zone.get('name') or 'Zone %s' % zone.get('id'))
+            zones.append({
+                'sector_id': sector.get('id'),
+                'sector': sector_name,
+                'zone_id': zone.get('id'),
+                'zone': zone_name,
+                'label': '%s — %s' % (sector_name, zone_name),
+            })
+    return zones
+
+
+def _water_points(project):
+    spec = project.get('spec') or {}
+    sources = spec.get('water_sources')
+    if sources is None:
+        sources = project.get('water') or []
+    points = []
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        name = (source.get('name') or source.get('name_ar')
+                or 'Water point %s' % source.get('id'))
+        points.append({'id': source.get('id'), 'name': name,
+                       'type': source.get('type') or 'other'})
+    return points
+
+
+def _plants(project):
+    """The crops planted on the project: {name: {'trees': n, 'zones': [...]}}."""
+    found = {}
+    for sector in project.get('sectors') or []:
+        if not isinstance(sector, dict):
+            continue
+        sector_name = (sector.get('short_name') or sector.get('name_en')
+                       or sector.get('name') or '')
+        for zone in sector.get('zones') or []:
+            if not isinstance(zone, dict):
+                continue
+            zone_name = (zone.get('short_name') or zone.get('name_en')
+                         or zone.get('name') or '')
+            label = ' — '.join(part for part in (sector_name, zone_name) if part)
+            for row in zone.get('rows') or []:
+                if not isinstance(row, dict):
+                    continue
+                for tree in row.get('trees') or []:
+                    if not isinstance(tree, dict):
+                        continue
+                    name = (tree.get('variety_en') or tree.get('variety')
+                            or tree.get('name') or 'Culture')
+                    name = str(name).strip() or 'Culture'
+                    entry = found.setdefault(name, {'trees': 0, 'zones': []})
+                    entry['trees'] += 1
+                    if label and label not in entry['zones']:
+                        entry['zones'].append(label)
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Form helpers
+# ---------------------------------------------------------------------------
+def _text(name):
+    return (request.form.get(name) or '').strip()
+
+
+def _number(name):
+    raw = (request.form.get(name) or '').strip().replace(',', '.')
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+def _date(name):
+    raw = (request.form.get(name) or '').strip()
+    if not raw:
+        return datetime.date.today().isoformat()
+    try:
+        return datetime.date.fromisoformat(raw[:10]).isoformat()
+    except ValueError:
+        return datetime.date.today().isoformat()
+
+
+def _timestamp(name):
+    raw = (request.form.get(name) or '').strip()
+    if not raw:
+        return datetime.datetime.now().replace(microsecond=0).isoformat(sep=' ')
+    try:
+        return datetime.datetime.fromisoformat(raw.replace('Z', '')).replace(
+            microsecond=0).isoformat(sep=' ')
+    except ValueError:
+        return datetime.datetime.now().replace(microsecond=0).isoformat(sep=' ')
+
+
+def _option_value(raw):
+    """``'sector:zone'`` -> ``(sector_id, zone_id)``; an id alone stays a zone."""
+    raw = (raw or '').strip()
+    if not raw:
+        return None, None
+
+    def _int(value):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    if ':' in raw:
+        sector_part, zone_part = raw.split(':', 1)
+        return _int(sector_part), _int(zone_part)
+    return None, _int(raw)
+
+
+def _zone_label(zones, sector_id, zone_id):
+    for zone in zones:
+        if zone['zone_id'] == zone_id and (sector_id is None
+                                           or zone['sector_id'] == sector_id):
+            return zone['sector'], zone['zone']
+    return '', ''
+
+
+def _save_media(project_id, record_id, field, upload, allowed):
+    """Store one uploaded photo/audio clip; returns its path inside uploads."""
+    if upload is None or not getattr(upload, 'filename', ''):
+        return None
+    extension = os.path.splitext(upload.filename)[1].lower()
+    if extension not in allowed:
+        return None
+    folder = os.path.join(current_app.config.get('UPLOAD_FOLDER', 'uploads'),
+                          'followup', str(project_id))
+    os.makedirs(folder, exist_ok=True)
+    filename = 'visit_%s_%s%s' % (record_id, field, extension)
+    upload.save(os.path.join(folder, filename))
+    return 'followup/%s/%s' % (project_id, filename)
+
+
+def _remove_media(record):
+    root = current_app.config.get('UPLOAD_FOLDER', 'uploads')
+    for key in ('photo', 'audio'):
+        path = record.get(key)
+        if not path:
+            continue
+        try:
+            os.remove(os.path.join(root, path))
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# 5. Suggestions: what the soil needs, according to the plants
+# ---------------------------------------------------------------------------
+#: pH window and the N / P / K appetite of the usual crops.
+PLANT_PROFILES = (
+    (('olive', 'olivier', 'زيتون'),
+     {'ph': (6.5, 8.0), 'n': 'Low', 'p': 'Medium', 'k': 'High',
+      'advice': 'Olive tolerates poor soil; keep potassium up for the fruit '
+                'and avoid excess nitrogen.'}),
+    (('citrus', 'orange', 'clementine', 'lemon', 'citron', 'برتقال', 'ليمون'),
+     {'ph': (5.5, 7.0), 'n': 'High', 'p': 'Medium', 'k': 'High',
+      'advice': 'Citrus needs nitrogen split over the season; watch for lime '
+                'induced chlorosis above pH 7.'}),
+    (('almond', 'amandier', 'لوز'),
+     {'ph': (6.0, 8.0), 'n': 'Medium', 'p': 'Medium', 'k': 'Medium',
+      'advice': 'Almond is sensitive to waterlogging; keep the soil drained '
+                'and boron in the normal range.'}),
+    (('vine', 'grape', 'vigne', 'عنب'),
+     {'ph': (6.0, 7.5), 'n': 'Low', 'p': 'Medium', 'k': 'High',
+      'advice': 'Vine: moderate nitrogen, generous potassium for sugar and '
+                'colour.'}),
+    (('fig', 'figuier', 'تين'),
+     {'ph': (6.0, 7.8), 'n': 'Low', 'p': 'Medium', 'k': 'Medium',
+      'advice': 'Fig copes with poor soil; compost and potassium are enough.'}),
+    (('apple', 'pommier', 'تفاح'),
+     {'ph': (6.0, 7.0), 'n': 'High', 'p': 'Medium', 'k': 'High',
+      'advice': 'Apple needs regular nitrogen and potassium; mulch to keep '
+                'the root zone cool.'}),
+    (('pomegranate', 'grenadier', 'رمان'),
+     {'ph': (6.0, 7.5), 'n': 'Medium', 'p': 'Medium', 'k': 'Medium',
+      'advice': 'Pomegranate is tolerant; avoid heavy nitrogen which fruits '
+                'soft.'}),
+    (('date', 'palm', 'نخيل'),
+     {'ph': (6.5, 8.5), 'n': 'Medium', 'p': 'Medium', 'k': 'High',
+      'advice': 'Palm needs potassium and magnesium; it tolerates salinity '
+                'better than most crops.'}),
+    (('tomato', 'tomate', 'طماطم'),
+     {'ph': (6.0, 7.0), 'n': 'High', 'p': 'High', 'k': 'High',
+      'advice': 'Tomato is a heavy feeder; split nitrogen and keep calcium '
+                'steady to prevent blossom-end rot.'}),
+)
+
+DEFAULT_PROFILE = {
+    'ph': (6.0, 7.5), 'n': 'Medium', 'p': 'Medium', 'k': 'Medium',
+    'advice': 'Keep the soil pH near neutral and feed according to the '
+              'analysis below.',
+}
+
+
+def _profile_for(plant):
+    name = str(plant or '').strip().lower()
+    for keys, profile in PLANT_PROFILES:
+        for key in keys:
+            if key in name:
+                return profile
+    return DEFAULT_PROFILE
+
+
+def _latest_soil(records):
+    """Latest soil analysis per 'Sector — Zone' key."""
+    latest = {}
+    for record in sorted(records, key=lambda item: item.get('date') or ''):
+        key = ' — '.join(part for part in (record.get('sector'),
+                                           record.get('zone')) if part)
+        latest[key] = record
+    return latest
+
+
+def _soil_notes(record, profile):
+    """What the analysis says the soil is missing, for that plant."""
+    if not record:
+        return ['No soil analysis for this zone yet / لا يوجد تحليل تربة لهذه المنطقة']
+    notes = []
+    low, high = profile['ph']
+    ph = record.get('ph')
+    if ph is not None and ph < low:
+        notes.append('pH %.1f is low: apply agricultural lime / الحموضة مرتفعة، أضف الكلس' % ph)
+    elif ph is not None and ph > high:
+        notes.append('pH %.1f is high: add organic matter or sulfur / القلوية مرتفعة، أضف المادة العضوية أو الكبريت' % ph)
+    organic = record.get('om')
+    if organic is not None and organic < 1.5:
+        notes.append('Organic matter %.1f%% is low: add compost or manure / المادة العضوية منخفضة، أضف السماد العضوي' % organic)
+    phosphorus = record.get('p')
+    if phosphorus is not None and phosphorus < 20:
+        notes.append('Phosphorus %g ppm is low: add TSP at planting / الفوسفور منخفض، أضف الفوسفات عند الغرس' % phosphorus)
+    potassium = record.get('k')
+    if potassium is not None and potassium < 150:
+        notes.append('Potassium %g ppm is low: add potassium sulfate / البوتاسيوم منخفض، أضف كبريتات البوتاسيوم' % potassium)
+    ec = record.get('ec')
+    if ec is not None and ec > 2.0:
+        notes.append('EC %.2f dS/m is high: leach with extra water and avoid chloride fertilisers / الملوحة مرتفعة' % ec)
+    if not notes:
+        notes.append('Soil is within range for this plant / التربة ضمن المدى المناسب')
+    return notes
+
+
+def _suggestions(project, records):
+    zones = _zones(project)
+    latest = _latest_soil(records['soil'])
+    plants = _plants(project)
+    rows = []
+    for plant, entry in sorted(plants.items(), key=lambda item: (-item[1]['trees'], item[0])):
+        profile = _profile_for(plant)
+        analyses = []
+        notes = []
+        for label in entry['zones'] or ['']:
+            record = latest.get(label)
+            if record:
+                analyses.append(record)
+                notes.extend(_soil_notes(record, profile))
+        if not entry['zones']:
+            notes = _soil_notes(None, profile)
+        rows.append({
+            'plant': plant,
+            'trees': entry['trees'],
+            'zones': ', '.join(entry['zones']) or '—',
+            'ph': '%.1f – %.1f' % profile['ph'],
+            'n': profile['n'], 'p': profile['p'], 'k': profile['k'],
+            'advice': profile['advice'],
+            'notes': list(dict.fromkeys(notes))[:5],
+            'analysed': len(analyses),
+        })
+    return zones, rows
+
+
+# ---------------------------------------------------------------------------
+# Views
+# ---------------------------------------------------------------------------
+def _section_view(project_id, section):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    if section not in SECTIONS:
+        section = 'soil'
+    records = _records(project)
+    zones, suggestions = _suggestions(project, records)
+    visits = sorted(records['visits'],
+                    key=lambda record: record.get('date') or '', reverse=True)
+    return render_template(
+        'followup/index.html',
+        project=project,
+        section=section,
+        zones=zones,
+        water_points=_water_points(project),
+        soil_records=sorted(records['soil'],
+                            key=lambda record: record.get('date') or '',
+                            reverse=True),
+        water_records=sorted(records['water'],
+                             key=lambda record: record.get('date') or '',
+                             reverse=True),
+        visits=visits,
+        suggestions=suggestions,
+        today=datetime.date.today().isoformat(),
+        now=datetime.datetime.now().replace(microsecond=0).isoformat(sep='T')[:16],
+    )
+
+
+def _section_endpoint(project_id, section):
+    """Back to the form's own tab: Analyses reuses these save endpoints."""
+    if (request.form.get('next') or '').strip() == 'analyses' and section in ('soil', 'water'):
+        return redirect(url_for('analyses.%s' % section, project_id=project_id))
+    return redirect(url_for('followup.%s' % section, project_id=project_id))
+
+
+@followup_bp.route('/<int:project_id>')
+@followup_bp.route('/<int:project_id>/index')
+@login_required
+def index(project_id):
+    section = request.args.get('section') or 'soil'
+    return _section_view(project_id, section)
+
+
+@followup_bp.route('/<int:project_id>/soil')
+@followup_bp.route('/<int:project_id>/soil-analysis')
+@followup_bp.route('/<int:project_id>/soil_analysis')
+@login_required
+def soil(project_id):
+    return _section_view(project_id, 'soil')
+
+
+@followup_bp.route('/<int:project_id>/water')
+@followup_bp.route('/<int:project_id>/water-analysis')
+@followup_bp.route('/<int:project_id>/water_analysis')
+@login_required
+def water(project_id):
+    return _section_view(project_id, 'water')
+
+
+@followup_bp.route('/<int:project_id>/history')
+@followup_bp.route('/<int:project_id>/visit-history')
+@followup_bp.route('/<int:project_id>/visit_history')
+@followup_bp.route('/<int:project_id>/history-of-visit')
+@login_required
+def history(project_id):
+    return _section_view(project_id, 'history')
+
+
+@followup_bp.route('/<int:project_id>/visit')
+@followup_bp.route('/<int:project_id>/visits')
+@login_required
+def visit(project_id):
+    return _section_view(project_id, 'visit')
+
+
+@followup_bp.route('/<int:project_id>/suggest')
+@followup_bp.route('/<int:project_id>/suggestion')
+@followup_bp.route('/<int:project_id>/suggestions')
+@followup_bp.route('/<int:project_id>/soil-suggestion')
+@followup_bp.route('/<int:project_id>/soil_suggestion')
+@followup_bp.route('/<int:project_id>/soil-suggestions')
+@login_required
+def suggest(project_id):
+    return _section_view(project_id, 'suggest')
+
+
+# ---------------------------------------------------------------------------
+# 1. Soil analysis
+# ---------------------------------------------------------------------------
+@followup_bp.route('/<int:project_id>/soil/add', methods=['POST'])
+@login_required
+def soil_add(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    zones = _zones(project)
+
+    sector_id, zone_id = _option_value(_text('zone'))
+    sector, zone = _zone_label(zones, sector_id, zone_id)
+    if not zone and not sector:
+        zone = _text('zone')
+
+    record = {
+        'id': _next_id(records['soil']),
+        'date': _date('date'),
+        'sector': sector or _text('sector'),
+        'zone': zone,
+        'ph': _number('ph'),
+        'ec': _number('ec'),
+        'om': _number('om'),
+        'n': _number('n'),
+        'p': _number('p'),
+        'k': _number('k'),
+        'notes': _text('notes'),
+    }
+    if not record['zone'] and not record['sector']:
+        flash('Choose the sector/zone of the analysis / '
+              'اختر القطاع أو المنطقة', 'warning')
+        return _section_endpoint(project_id, 'soil')
+
+    records['soil'].append(record)
+    _save(project_id, project, records)
+    flash('Soil analysis saved / تم حفظ تحليل التربة', 'success')
+    return _section_endpoint(project_id, 'soil')
+
+
+@followup_bp.route('/<int:project_id>/soil/remove', methods=['POST'])
+@login_required
+def soil_remove(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    kept = [record for record in records['soil'] if record.get('id') != record_id]
+    if len(kept) == len(records['soil']):
+        flash('Soil analysis not found / تحليل التربة غير موجود', 'warning')
+    else:
+        records['soil'] = kept
+        _save(project_id, project, records)
+        flash('Soil analysis removed / تمت إزالة تحليل التربة', 'success')
+    return _section_endpoint(project_id, 'soil')
+
+
+# ---------------------------------------------------------------------------
+# 2. Water analysis
+# ---------------------------------------------------------------------------
+@followup_bp.route('/<int:project_id>/water/add', methods=['POST'])
+@login_required
+def water_add(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    points = {str(point['id']): point['name'] for point in _water_points(project)}
+
+    source_id = _text('source')
+    record = {
+        'id': _next_id(records['water']),
+        'date': _date('date'),
+        'source_id': source_id,
+        'source': points.get(source_id) or _text('source_name'),
+        'ph': _number('ph'),
+        'ec': _number('ec'),
+        'tds': _number('tds'),
+        'hardness': _number('hardness'),
+        'nitrate': _number('nitrate'),
+        'notes': _text('notes'),
+    }
+    if not record['source']:
+        flash('Choose the water point of the analysis / '
+              'اختر نقطة الماء', 'warning')
+        return _section_endpoint(project_id, 'water')
+
+    records['water'].append(record)
+    _save(project_id, project, records)
+    flash('Water analysis saved / تم حفظ تحليل الماء', 'success')
+    return _section_endpoint(project_id, 'water')
+
+
+@followup_bp.route('/<int:project_id>/water/remove', methods=['POST'])
+@login_required
+def water_remove(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    kept = [record for record in records['water'] if record.get('id') != record_id]
+    if len(kept) == len(records['water']):
+        flash('Water analysis not found / تحليل الماء غير موجود', 'warning')
+    else:
+        records['water'] = kept
+        _save(project_id, project, records)
+        flash('Water analysis removed / تمت إزالة تحليل الماء', 'success')
+    return _section_endpoint(project_id, 'water')
+
+
+# ---------------------------------------------------------------------------
+# 4. Visit: photo + timestamp + notes (audio + text)
+# ---------------------------------------------------------------------------
+@followup_bp.route('/<int:project_id>/visit/add', methods=['POST'])
+@login_required
+def visit_add(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    zones = _zones(project)
+
+    sector_id, zone_id = _option_value(_text('zone'))
+    sector, zone = _zone_label(zones, sector_id, zone_id)
+    if not zone and not sector:
+        zone = _text('zone')
+
+    record_id = _next_id(records['visits'])
+    record = {
+        'id': record_id,
+        'date': _timestamp('date'),
+        'sector': sector or _text('sector'),
+        'zone': zone,
+        'plant': _text('plant'),
+        'notes': _text('notes'),
+        'photo': _save_media(project_id, record_id, 'photo',
+                             request.files.get('photo'), PHOTO_EXTENSIONS),
+        'audio': _save_media(project_id, record_id, 'audio',
+                             request.files.get('audio'), AUDIO_EXTENSIONS),
+    }
+    if not (record['zone'] or record['plant'] or record['notes']):
+        flash('Add a zone, a plant or a note to the visit / '
+              'أضف منطقة أو نباتا أو ملاحظة للزيارة', 'warning')
+        return _section_endpoint(project_id, 'visit')
+
+    records['visits'].append(record)
+    _save(project_id, project, records)
+    flash('Visit saved / تم حفظ الزيارة', 'success')
+    return _section_endpoint(project_id, 'visit')
+
+
+@followup_bp.route('/<int:project_id>/visit/remove', methods=['POST'])
+@login_required
+def visit_remove(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    kept = []
+    removed = None
+    for record in records['visits']:
+        if record.get('id') == record_id:
+            removed = record
+            continue
+        kept.append(record)
+    if removed is None:
+        flash('Visit not found / الزيارة غير موجودة', 'warning')
+    else:
+        _remove_media(removed)
+        records['visits'] = kept
+        _save(project_id, project, records)
+        flash('Visit removed / تمت إزالة الزيارة', 'success')
+    return _section_endpoint(project_id, 'visit')
+
+
+# Generic section dispatcher for other slug spellings
+@followup_bp.route('/<int:project_id>/<section>')
+@login_required
+def section(project_id, section):
+    mapping = {
+        'soilanalysis': 'soil', 'wateranalysis': 'water',
+        'visithistory': 'history', 'historyofvisit': 'history',
+        'visits': 'visit', 'suggestions': 'suggest',
+        'soilsuggestions': 'suggest', 'soilsuggestion': 'suggest',
+        'recommendation': 'suggest',
+    }
+    slug = section.lower().replace('-', '').replace('_', '')
+    if slug in SECTIONS:
+        return _section_view(project_id, slug)
+    return _section_view(project_id, mapping.get(slug, 'soil'))

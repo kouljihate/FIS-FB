@@ -96,7 +96,7 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 - **Collections**: `user` and `project` only
 - **Model**: land/water/sector/zone/row/tree/pipes/components/reports are embedded in each project document; see `DATABASE.md`
 - **Roles**: Admin, Project Admin, Project Owner (enforced in `irrigation/access.py`)
-  - Project Owner is read-only for their own project: they cannot create, edit or remove it, and only Map Overview, Estimation and Report are available (the other tabs redirect to Map Overview)
+  - Project Owner is read-only for their own project: they cannot create, edit or remove it, and only Map Overview, Estimation, Report and Follow Up are available (the other tabs redirect to Map Overview)
 
 ### Key Features
 - Bilingual interface (English/Arabic)

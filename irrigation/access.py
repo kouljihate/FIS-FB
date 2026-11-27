@@ -7,9 +7,10 @@ Admin
 Project Admin
     Every project (create, edit, delete), but no user administration.
 Project Owner
-    Only the projects they own, and read-only: the project is set up for them,
-    so they walk through Map Overview, Estimation and Report and cannot create,
-    edit or remove a project (or open the sections that build it).
+    Only the projects they own, and read-only for the project setup: the project
+    is set up for them, so they walk through Map Overview, Estimation, Report,
+    Follow Up and Analyses and cannot create, edit or remove a project (or open
+    the sections that build it).
 """
 
 from functools import wraps
@@ -48,7 +49,8 @@ def can_edit_projects(user=None):
 #: Project Admin, so the owner only reads it through the tabs below; every
 #: endpoint listed here is either read-only or guarded on its own.
 OWNER_ENDPOINT_PREFIXES = ('static', 'auth.', 'api.', 'overview.', 'estimation.',
-                           'project.', 'report.')
+                           'project.', 'report.', 'followup.', 'followup_dash.',
+                           'followup_underscore.', 'followup_camel.', 'analyses.')
 OWNER_ENDPOINTS = frozenset({
     'engineering.report_view',
     'engineering.technical_report_view',
