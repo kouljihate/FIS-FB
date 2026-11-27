@@ -150,13 +150,13 @@
                 <li class="nav-item">
                     {{ workflow_tab('Validation / التحقق', 'bi-clipboard-check',
                                     url_for('engineering.validation_view', project_id=workflow_project_id) if workflow_project_id else none,
-                                    workflow_endpoint == 'engineering.validation_view') }}
+                                    workflow_endpoint in ['engineering.validation_view', 'engineering.charts_view']) }}
                 </li>
                 {% endif %}
                 <li class="nav-item">
                     {{ workflow_tab('Estimation / التقدير', 'bi-calculator',
                                     url_for('estimation.quote_view', project_id=workflow_project_id) if workflow_project_id else none,
-                                    workflow_endpoint in ['estimation.quote_view', 'estimation.quote_save', 'estimation.roi_view', 'estimation.roi_save']) }}
+                                    workflow_endpoint in ['estimation.quote_view', 'estimation.quote_save', 'estimation.roi_view', 'estimation.roi_save', 'estimation.result_view']) }}
                 </li>
                 <li class="nav-item">
                     {{ workflow_tab('Report / التقرير', 'bi-file-earmark-bar-graph',
@@ -207,11 +207,11 @@
                 ('trees.rows_view', url_for('trees.rows_view', project_id=workflow_project_id), 'Rows / الصفوف', 'bi-list-ol', False),
                 ('trees.trees_view', url_for('trees.trees_view', project_id=workflow_project_id), 'Trees / الأشجار', 'bi-tree', False)
             ] %}
-        {% elif workflow_endpoint in ['estimation.quote_view', 'estimation.quote_save', 'estimation.roi_view', 'estimation.roi_save'] %}
+        {% elif workflow_endpoint in ['estimation.quote_view', 'estimation.quote_save', 'estimation.roi_view', 'estimation.roi_save', 'estimation.result_view'] %}
             {% set workflow_subnav = [
                 ('estimation.quote_view', url_for('estimation.quote_view', project_id=workflow_project_id), 'Pricing / التسعير', 'bi-calculator', False),
                 ('estimation.roi_view', url_for('estimation.roi_view', project_id=workflow_project_id), 'ROI / العائد', 'bi-graph-up-arrow', False),
-                (None, None, 'Result / النتيجة', 'bi-file-earmark-bar-graph', True)
+                ('estimation.result_view', url_for('estimation.result_view', project_id=workflow_project_id), 'Result / النتيجة', 'bi-file-earmark-bar-graph', False)
             ] %}
         {% elif workflow_endpoint in ['components.valves', 'components.connectors', 'components.reductors', 'components.air_removal', 'components.pressure_reduction', 'components.terminators'] %}
             {% set workflow_subnav = [
@@ -222,9 +222,9 @@
                 ('components.pressure_reduction', url_for('components.pressure_reduction', project_id=workflow_project_id), 'Reduce Pressure / خفض الضغط', 'bi-arrow-down-circle', False),
                 ('components.terminators', url_for('components.terminators', project_id=workflow_project_id), 'Terminators / النهايات', 'bi-stop-circle', False)
             ] %}
-        {% elif workflow_endpoint == 'engineering.validation_view' %}
+        {% elif workflow_endpoint in ['engineering.validation_view', 'engineering.charts_view'] %}
             {% set workflow_subnav = [
-                (None, None, 'Charts / الرسوم البيانية', 'bi-bar-chart', True),
+                ('engineering.charts_view', url_for('engineering.charts_view', project_id=workflow_project_id), 'Charts / الرسوم البيانية', 'bi-bar-chart', False),
                 ('engineering.validation_view', url_for('engineering.validation_view', project_id=workflow_project_id), 'Standard / قياسي', 'bi-clipboard-check', False)
             ] %}
         {% elif workflow_endpoint in ['report.dpa_view', 'report.dpa_settings'] %}

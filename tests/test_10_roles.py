@@ -5,8 +5,11 @@
 * A Project Owner sees the one project they own, and is sent back to the
   project list with a "Project not found" message for every other one.
 * A Project Owner is a read-only viewer of their own project: they cannot
-  create, edit or remove it, and only Map Overview, Estimation and Report are
-  available to them (the other tabs redirect to Map Overview).
+  create, edit or remove it, and only Map Overview, Estimation, Report, Follow Up
+  and Analyses are available to them (the other tabs redirect to Map Overview).
+* Both build roles see every tab and every sub-tab, and each of those links
+  opens a page (an Admin additionally gets the Users tab, which a Project Admin
+  does not).
 
 The file name sorts before ``test_1`` because it only needs the seeded
 accounts; it does not touch the project data the pipeline builds.
@@ -90,6 +93,111 @@ def post_from_page(ui, path: str, fields: dict) -> None:
     ui._settle()
 
 
+#: Every main tab, in the order base.html draws it, with the sub-tabs of the page
+#: that tab opens.  ``Users`` is the one tab a Project Admin does not get.
+TABS: list[tuple[str, list[str]]] = [
+    ('Users', []),
+    ('Project', []),
+    ('Water Resource', ['Well', 'Basin', 'Other']),
+    ('Geometry', ['Sectors', 'Zones']),
+    ('Pipes', ['Main Pipe (MP)', 'Second Pipe (SP)', 'Zone Pipe (ZP)', 'DripLine (DL)']),
+    ('Trees', ['Rows', 'Trees']),
+    ('Components', ['Valves', 'Connectors', 'Reductors', 'Air Removal',
+                    'Reduce Pressure', 'Terminators']),
+    ('Map Overview', []),
+    ('Validation', ['Charts', 'Standard']),
+    ('Estimation', ['Pricing', 'ROI', 'Result']),
+    ('Report', ['DPA']),
+    ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
+                   'Suggest']),
+    ('Analyses', ['Water', 'Soil', 'Synthes']),
+]
+
+#: The five reading tabs a Project Owner gets, with their sub-tabs.
+OWNER_TABS: list[tuple[str, list[str]]] = [
+    ('Map Overview', []),
+    ('Estimation', ['Pricing', 'ROI', 'Result']),
+    ('Report', ['DPA']),
+    ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
+                   'Suggest']),
+    ('Analyses', ['Water', 'Soil', 'Synthes']),
+]
+
+#: Sub-tabs that legitimately stay disabled until their prerequisite is met.
+GATED_SUBTABS = {'DripLine (DL)': 'Validate the tree rows first'}
+
+
+def nav_items(page, selector: str) -> list[dict]:
+    """The tabs drawn under ``selector``: English label, href, state."""
+    return page.evaluate(
+        """(selector) => Array.from(
+            document.querySelectorAll(selector + ' .nav-link')
+        ).map((el) => ({
+            label: ((el.querySelector('.workflow-tab-en') || el).textContent || '').trim(),
+            href: el.getAttribute('href'),
+            disabled: el.classList.contains('disabled'),
+            active: el.classList.contains('active'),
+            title: (el.getAttribute('title') || '').trim(),
+        }))""", selector)
+
+
+def walk_tabs(ui, expected: list[tuple[str, list[str]]], role: str) -> int:
+    """Assert the tabs are exactly ``expected`` and that every link opens it.
+
+    The main tabs are read from the page, then each tab and each of its sub-tabs
+    is opened through its own href, so a placeholder, a dead link or a page that
+    answers 500 is caught rather than a tab list that merely looks right.
+    Returns the number of sub-tab pages opened.
+    """
+    main = nav_items(ui.page, '.project-workflow-nav')
+    labels = [item['label'] for item in main]
+    assert labels == [label for label, _ in expected], (
+        f'a {role} should have exactly {[label for label, _ in expected]!r}, '
+        f'got {labels!r}')
+    for item in main:
+        assert item['href'], f'a {role} cannot open the {item["label"]} tab'
+        assert not item['disabled'], f'the {item["label"]} tab is disabled for a {role}'
+
+    opened = 0
+    for label, subtabs in expected:
+        tab = next(item for item in main if item['label'] == label)
+        ui.goto(tab['href'])
+        ui.assert_no_server_error(f'{role}: {label}')
+        ui.assert_no_danger(f'{role}: {label}')
+        if label == 'Users':
+            continue
+
+        here = nav_items(ui.page, '.project-workflow-nav')
+        assert any(i['label'] == label and i['active'] for i in here), \
+            f'the {label} tab is not highlighted on its own page for a {role}'
+
+        subs = nav_items(ui.page, '.project-workflow-subnav')
+        assert [sub['label'] for sub in subs] == subtabs, (
+            f'a {role} should see {subtabs!r} under {label}, '
+            f'got {[sub["label"] for sub in subs]!r}')
+        for sub in subs:
+            if sub['disabled']:
+                assert sub['label'] in GATED_SUBTABS, (
+                    f'the {label} > {sub["label"]} sub-tab is disabled for a {role}')
+                assert GATED_SUBTABS[sub['label']] in sub['title'], (
+                    f'{label} > {sub["label"]} does not say why it is disabled: '
+                    f'{sub["title"]!r}')
+                continue
+            assert sub['href'], f'{label} > {sub["label"]} has no link for a {role}'
+            ui.goto(sub['href'])
+            where = f'{role}: {label} > {sub["label"]}'
+            ui.assert_no_server_error(where)
+            ui.assert_no_danger(where)
+            current = nav_items(ui.page, '.project-workflow-subnav')
+            assert any(i['label'] == sub['label'] and i['active'] for i in current), (
+                f'{label} > {sub["label"]} is not highlighted on its own page')
+            assert any(i['label'] == label and i['active']
+                       for i in nav_items(ui.page, '.project-workflow-nav')), \
+                f'the {label} tab is lost from {label} > {sub["label"]}'
+            opened += 1
+    return opened
+
+
 def listed_project_names(ui) -> list[str]:
     """The Name column of the project table, one entry per row."""
     rows = ui.page.locator('table tbody tr')
@@ -170,23 +278,58 @@ def test_owner_own_project_still_opens(browser, dataset, request):
 
 @pytest.mark.end_to_end
 def test_owner_tabs_are_map_overview_estimation_and_report(browser, dataset, request):
-    """Only the three reading tabs are drawn for a Project Owner."""
+    """Only the five reading tabs, and their sub-tabs, are drawn for an owner."""
     owner = dataset['project_admins'][0]['owners'][1]
     mine = project_of(dataset, owner['username'])
 
     with signed_in(browser, dataset, request, owner, f'owner-{owner["username"]}-tabs') as ui:
         ui.goto(f'/overview/{mine["id"]}')
         ui.assert_no_server_error('Map Overview')
-        tabs = [text.strip() for text in
-                ui.page.locator('.project-workflow-nav .nav-link').all_inner_texts()]
-        labels = ' | '.join(tabs)
-        assert len(tabs) == 4, f'a Project Owner should have four tabs, got {tabs!r}'
-        for wanted in ('Map Overview', 'Estimation', 'Report', 'Follow Up'):
-            assert wanted in labels, f'the {wanted} tab is missing: {labels}'
+        tabs = nav_items(ui.page, '.project-workflow-nav')
+        labels = [tab['label'] for tab in tabs]
+        assert labels == [label for label, _ in OWNER_TABS], (
+            f'a Project Owner should have exactly the five reading tabs, got {labels!r}')
         for hidden in ('Water Resource', 'Geometry', 'Pipes', 'Trees', 'Components',
-                       'Validation', 'Project'):
+                       'Validation', 'Project', 'Users'):
             assert hidden not in labels, f'a Project Owner can still see {hidden}: {labels}'
+        for tab in tabs:
+            assert tab['href'] and not tab['disabled'], \
+                f'the owner cannot open the {tab["label"]} tab'
+
+        walk_tabs(ui, OWNER_TABS, 'Project Owner')
         ui.shot('owner-tabs')
+
+
+@pytest.mark.end_to_end
+def test_admin_sees_every_tab_and_subtab(ui, dataset):
+    """An Admin gets all thirteen main tabs and every sub-tab, all of them live."""
+    project = dataset['projects'][0]
+    ui.goto(f'/{project["id"]}')
+    ui.assert_no_server_error('the project page')
+
+    opened = walk_tabs(ui, TABS, 'Admin')
+    expected = sum(len(subtabs) for _, subtabs in TABS)
+    assert opened == expected - len(GATED_SUBTABS), (
+        f'{opened} sub-tab pages opened, {expected} sub-tabs are drawn')
+    ui.shot('admin-every-tab')
+
+
+@pytest.mark.end_to_end
+def test_project_admin_sees_every_tab_and_subtab(browser, dataset, request):
+    """A Project Admin gets every project tab and sub-tab, but not Users."""
+    local_admin = dataset['project_admins'][0]
+    project = project_of(dataset, local_admin['owners'][0]['username'])
+
+    with signed_in(browser, dataset, request, local_admin,
+                   f'localadmin-{local_admin["username"]}-tabs') as ui:
+        ui.goto(f'/{project["id"]}')
+        ui.assert_no_server_error('the project page')
+
+        opened = walk_tabs(ui, TABS[1:], 'Project Admin')
+        expected = sum(len(subtabs) for _, subtabs in TABS[1:])
+        assert opened == expected - len(GATED_SUBTABS), (
+            f'{opened} sub-tab pages opened, {expected} sub-tabs are drawn')
+        ui.shot('localadmin-every-tab')
 
 
 @pytest.mark.end_to_end

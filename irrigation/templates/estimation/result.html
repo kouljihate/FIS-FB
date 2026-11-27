@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}Result / النتيجة{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">
+        <i class="bi bi-file-earmark-bar-graph"></i> Result / النتيجة
+        <span class="text-muted fs-6">— {{ project.name }}</span>
+    </h4>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('estimation.quote_view', project_id=project.id) }}"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-calculator"></i> Pricing / التسعير
+        </a>
+        <a href="{{ url_for('estimation.roi_view', project_id=project.id) }}"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-graph-up-arrow"></i> ROI / العائد
+        </a>
+    </div>
+</div>
+
+<p class="text-muted mb-4">
+    The priced quote and the return it promises, on one page: the investment, what
+    the orchard earns and how long it takes to repay. /
+    التسعير والعائد في صفحة واحدة: قيمة الاستثمار، ما ينتجه المشروع، وكم يستغرق
+    لاستعادة ما أُنفق عليه.
+</p>
+
+{% if totals.total <= 0 %}
+<div class="alert alert-warning d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle"></i>
+    <div>
+        No priced line yet, so the investment is zero. Enter the unit prices on the
+        Pricing subtab. /
+        لا يوجد بند مسعّر بعد، لذلك الاستثمار صفر. أدخل أسعار الوحدات في تبويب
+        التسعير.
+    </div>
+</div>
+{% endif %}
+
+<div class="row mb-4 g-3">
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Investment / الاستثمار</div>
+                <div class="fs-4 fw-bold">{{ '{:,.2f}'.format(totals.total) }}</div>
+                <div class="text-muted small">{{ currency }} — priced quote / التسعير</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Net profit after {{ roi.horizon }} years /
+                    الربح الصافي</div>
+                <div class="fs-4 fw-bold {{ 'text-success' if roi.profit_5y > 0 else 'text-danger' }}">
+                    {{ '{:,.2f}'.format(roi.profit_5y) }}
+                </div>
+                <div class="text-muted small">{{ currency }} — net cash minus investment</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">ROI after {{ roi.horizon }} years /
+                    العائد على الاستثمار</div>
+                <div class="fs-4 fw-bold {{ 'text-success' if roi.roi_pct is not none and roi.roi_pct > 0 else 'text-danger' }}">
+                    {% if roi.roi_pct is not none %}{{ '%.1f'|format(roi.roi_pct) }} %{% else %}—{% endif %}
+                </div>
+                <div class="text-muted small">
+                    {% if roi.annualized_roi_pct is not none %}
+                    {{ '%.1f'|format(roi.annualized_roi_pct) }} % a year / سنويا
+                    {% else %}no return yet / لا عائد بعد{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Payback / مدة الاسترداد</div>
+                <div class="fs-4 fw-bold">
+                    {% if roi.payback_years is not none %}
+                    {{ '%.1f'|format(roi.payback_years) }} <span class="fs-6">years</span>
+                    {% else %}—{% endif %}
+                </div>
+                <div class="text-muted small">
+                    {% if roi.payback_years is not none %}
+                    years to repay the investment / سنة لاستعادة الاستثمار
+                    {% else %}
+                    the yearly cash flow is not positive / التدفق السنوي غير موجب
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-receipt"></i> Quote result /
+        نتيجة التسعير</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Item<br><span class="ar-text">البند</span></th>
+                        <th class="text-end">Quantity<br><span class="ar-text">الكمية</span></th>
+                        <th>Unit<br><span class="ar-text">الوحدة</span></th>
+                        <th class="text-end">Unit price<br><span class="ar-text">سعر الوحدة</span></th>
+                        <th class="text-end">Amount<br><span class="ar-text">المبلغ</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for line in priced %}
+                    <tr class="align-middle">
+                        <td>{{ line.name_en }}<div class="small text-muted">{{ line.name_ar }}</div></td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(line.quantity) }}</td>
+                        <td class="latin-number">{{ line.unit }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(line.unit_price) }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(line.amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% for item in items %}
+                    <tr class="align-middle">
+                        <td>{{ item.description }}<div class="small text-muted">Custom item / بند إضافي</div></td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(item.quantity) }}</td>
+                        <td class="latin-number">{{ item.unit }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(item.unit_price) }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(item.amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not priced and not items %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            Nothing priced yet — fill in the Pricing subtab /
+                            لا يوجد بند مسعّر بعد، أدخل الأسعار في تبويب التسعير
+                        </td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="4" class="text-end">Subtotal / المجموع</th>
+                        <th class="text-end latin-number">{{ '{:,.2f}'.format(totals.subtotal) }}</th>
+                    </tr>
+                    {% if totals.discount_amount %}
+                    <tr>
+                        <th colspan="4" class="text-end">
+                            Discount / التخفيض
+                            <span class="small text-muted">({{ '%.2f'|format(estimation.discount_pct or 0) }} %)</span>
+                        </th>
+                        <th class="text-end latin-number">− {{ '{:,.2f}'.format(totals.discount_amount) }}</th>
+                    </tr>
+                    {% endif %}
+                    {% if totals.tax_amount %}
+                    <tr>
+                        <th colspan="4" class="text-end">
+                            Tax / الضريبة
+                            <span class="small text-muted">({{ '%.2f'|format(estimation.tax_pct or 0) }} %)</span>
+                        </th>
+                        <th class="text-end latin-number">+ {{ '{:,.2f}'.format(totals.tax_amount) }}</th>
+                    </tr>
+                    {% endif %}
+                    <tr>
+                        <th colspan="4" class="text-end">Total / المجموع العام</th>
+                        <th class="text-end latin-number">{{ '{:,.2f}'.format(totals.total) }} {{ currency }}</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if unpriced %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-exclamation-circle"></i> Not priced yet /
+        بدون سعر بعد</strong></div>
+    <div class="card-body">
+        <p class="text-muted small mb-2">
+            These quantities are counted but carry no price, so the total leaves
+            them out / هذه الكميات محسوبة لكن بدون سعر، لذلك لا تدخل في المجموع.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            {% for line in unpriced %}
+            <span class="badge bg-secondary">
+                {{ line.name_en }} — {{ '{:,.2f}'.format(line.quantity) }} {{ line.unit }}
+            </span>
+            {% endfor %}
+        </div>
+        <a href="{{ url_for('estimation.quote_view', project_id=project.id) }}"
+           class="btn btn-sm btn-outline-primary mt-3">
+            <i class="bi bi-pencil"></i> Price them / تسعيرها
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-graph-up-arrow"></i> Return over
+        {{ roi.horizon }} years / العائد خلال {{ roi.horizon }} سنوات</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Year<br><span class="ar-text">السنة</span></th>
+                        <th class="text-end">Revenue<br><span class="ar-text">المدخول</span></th>
+                        <th class="text-end">Cost<br><span class="ar-text">التكلفة</span></th>
+                        <th class="text-end">Net<br><span class="ar-text">الصافي</span></th>
+                        <th class="text-end">Cumulative<br><span class="ar-text">التراكمي</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for year in roi.years %}
+                    <tr class="align-middle">
+                        <td class="latin-number">{{ year.year }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(year.revenue) }}</td>
+                        <td class="text-end latin-number">{{ '{:,.2f}'.format(year.cost) }}</td>
+                        <td class="text-end latin-number {{ 'text-success' if year.net > 0 else 'text-danger' }}">
+                            {{ '{:,.2f}'.format(year.net) }}
+                        </td>
+                        <td class="text-end latin-number {{ 'text-success' if year.cumulative > 0 else 'text-danger' }}">
+                            {{ '{:,.2f}'.format(year.cumulative) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="3" class="text-end">After {{ roi.horizon }} years /
+                            بعد {{ roi.horizon }} سنوات</th>
+                        <th class="text-end latin-number">{{ '{:,.2f}'.format(roi.net_cash_5y) }}</th>
+                        <th class="text-end latin-number {{ 'text-success' if roi.profit_5y > 0 else 'text-danger' }}">
+                            {{ '{:,.2f}'.format(roi.profit_5y) }}
+                        </th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong><i class="bi bi-rulers"></i> Project figures /
+        أرقام المشروع</strong></div>
+    <div class="card-body">
+        <div class="row text-center g-3">
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ kpis.sector_count }}</div>
+                <div class="small text-muted">Sectors / القطاعات</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ kpis.zone_count }}</div>
+                <div class="small text-muted">Zones / المناطق</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ '{:,.0f}'.format(kpis.total_area_m2) }} m²</div>
+                <div class="small text-muted">Area / المساحة</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ roi.trees_count }}</div>
+                <div class="small text-muted">Trees / الأشجار</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ '{:,.0f}'.format(kpis.total_pipe_m) }} m</div>
+                <div class="small text-muted">Pipes / الأنابيب</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ '{:,.0f}'.format(kpis.total_drip_m) }} m</div>
+                <div class="small text-muted">Dripline / خطوط التنقيط</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ '{:,.2f}'.format(roi.annual_revenue) }}</div>
+                <div class="small text-muted">Revenue a year / المدخول السنوي</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="fs-5 fw-bold latin-number">{{ '{:,.2f}'.format(roi.annual_net) }}</div>
+                <div class="small text-muted">Net a year / الصافي السنوي</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

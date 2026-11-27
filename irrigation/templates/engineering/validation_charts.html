@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Charts / الرسوم البيانية{% endblock %}
+
+{% macro severity_bar(passes, warnings, failures) %}
+{% set total = passes + warnings + failures %}
+{% if total %}
+<div class="progress" style="height: 8px;" role="progressbar"
+     aria-label="Checks / الفحوصات" aria-valuemin="0" aria-valuemax="100"
+     aria-valuenow="{{ (passes * 100 / total)|round(0)|int }}">
+    <div class="progress-bar bg-success" style="width: {{ passes * 100 / total }}%"></div>
+    <div class="progress-bar bg-warning" style="width: {{ warnings * 100 / total }}%"></div>
+    <div class="progress-bar bg-danger" style="width: {{ failures * 100 / total }}%"></div>
+</div>
+{% else %}
+<div class="text-muted small">—</div>
+{% endif %}
+{% endmacro %}
+
+{% macro status_badge(status) %}
+{% set label = {'pass': 'Pass / ناجح', 'warning': 'Warning / تحذير',
+                'fail': 'Fail / فاشل', 'unknown': 'Not run / لم يُشغّل'} %}
+<span class="badge bg-{{ 'success' if status == 'pass' else
+                        'warning text-dark' if status == 'warning' else
+                        'danger' if status == 'fail' else 'secondary' }}">
+    {{ label.get(status, status) }}
+</span>
+{% endmacro %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">
+        <i class="bi bi-bar-chart"></i> Charts / الرسوم البيانية
+        <span class="text-muted fs-6">— {{ project.name }}</span>
+    </h4>
+    <a href="{{ url_for('engineering.validation_view', project_id=project.id) }}"
+       class="btn btn-outline-secondary">
+        <i class="bi bi-clipboard-check"></i> Standard / قياسي
+    </a>
+</div>
+
+<p class="text-muted mb-4">
+    Where the engineering checks stand: run by the Standard validation, then read
+    here area by area and run by run. /
+    أين تقف الفحوصات الهندسية: تُشغّل من التحقق القياسي ثم تُقرأ هنا حسب المجال
+    وحسب كل تشغيل.
+</p>
+
+{% if not validation %}
+<div class="alert alert-info d-flex align-items-center gap-2">
+    <i class="bi bi-info-circle"></i>
+    <div>
+        This project has no validation run yet, so there is nothing to chart.
+        Run the Standard validation first. /
+        لا يوجد تشغيل تحقق لهذا المشروع بعد. شغّل التحقق القياسي أولا.
+    </div>
+</div>
+<a href="{{ url_for('engineering.validation_view', project_id=project.id) }}"
+   class="btn btn-primary">
+    <i class="bi bi-clipboard-check"></i> Run the validation / تشغيل التحقق
+</a>
+{% else %}
+
+<div class="row mb-4 g-3">
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Status / الحالة</div>
+                <div class="fs-5 mt-2">{{ status_badge(summary.status) }}</div>
+                <div class="text-muted small mt-1">{{ total_checks }} checks / فحوصات</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Passed / ناجح</div>
+                <div class="fs-4 fw-bold text-success latin-number">{{ severity.passes.count }}</div>
+                <div class="text-muted small latin-number">{{ '%.0f'|format(severity.passes.pct) }} %</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Warnings / تحذيرات</div>
+                <div class="fs-4 fw-bold text-warning latin-number">{{ severity.warnings.count }}</div>
+                <div class="text-muted small latin-number">{{ '%.0f'|format(severity.warnings.pct) }} %</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow-sm text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Failures / فشل</div>
+                <div class="fs-4 fw-bold text-danger latin-number">{{ severity.failures.count }}</div>
+                <div class="text-muted small latin-number">{{ '%.0f'|format(severity.failures.pct) }} %</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-pie-chart"></i> Checks by area /
+        الفحوصات حسب المجال</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Area<br><span class="ar-text">المجال</span></th>
+                        <th style="min-width: 12rem;">Pass / warning / fail<br>
+                            <span class="ar-text">ناجح / تحذير / فاشل</span></th>
+                        <th class="text-center">Checks<br><span class="ar-text">الفحوصات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for area in area_rows %}
+                    <tr class="align-middle">
+                        <td>
+                            <strong>{{ area.label_en }}</strong>
+                            <div class="small text-muted">{{ area.label_ar }}</div>
+                        </td>
+                        <td>{{ severity_bar(area.pass, area.warning, area.fail) }}</td>
+                        <td class="text-center latin-number">
+                            <span class="text-success">{{ area.pass }}</span> /
+                            <span class="text-warning">{{ area.warning }}</span> /
+                            <span class="text-danger">{{ area.fail }}</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4">
+                            This run reported no check / لم يبلّغ هذا التشغيل عن أي فحص
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="bi bi-clock-history"></i> Runs over time /
+        التشغيلات عبر الزمن</strong>
+        <div class="small text-muted mt-1">
+            Passed, warning and failed checks in each of the last {{ runs|length }} runs /
+            الفحوصات الناجحة والتحذيرية والفاشلة في كل تشغيل
+        </div>
+    </div>
+    <div class="card-body">
+        {% if runs %}
+        <div class="d-flex align-items-end gap-3" style="height: 12rem;">
+            {% for run in runs %}
+            {% set total = run.passes + run.warnings + run.failures %}
+            <div class="flex-fill d-flex flex-column align-items-center h-100"
+                 title="{{ run.passes }} pass / {{ run.warnings }} warning / {{ run.failures }} fail">
+                <div class="flex-grow-1 d-flex flex-column justify-content-end w-100"
+                     style="max-width: 4rem;">
+                    <div class="w-100">
+                        {% if run.failures %}
+                        <div class="bg-danger" style="height: {{ run.failures * 6 }}px;"></div>
+                        {% endif %}
+                        {% if run.warnings %}
+                        <div class="bg-warning" style="height: {{ run.warnings * 6 }}px;"></div>
+                        {% endif %}
+                        {% if run.passes %}
+                        <div class="bg-success" style="height: {{ run.passes * 6 }}px;"></div>
+                        {% endif %}
+                        {% if not total %}
+                        <div class="bg-secondary" style="height: 2px;"></div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="small text-muted latin-number mt-1">
+                    {{ run.created_at.strftime('%d/%m') if run.created_at else '—' }}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex gap-3 justify-content-center small text-muted mt-3">
+            <span><span class="badge bg-success">&nbsp;</span> Pass / ناجح</span>
+            <span><span class="badge bg-warning">&nbsp;</span> Warning / تحذير</span>
+            <span><span class="badge bg-danger">&nbsp;</span> Fail / فاشل</span>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">No run recorded / لا يوجد تشغيل مسجل</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong><i class="bi bi-list-check"></i> Run history /
+        سجل التشغيلات</strong></div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Status<br><span class="ar-text">الحالة</span></th>
+                        <th class="text-center">Pass<br><span class="ar-text">ناجح</span></th>
+                        <th class="text-center">Warning<br><span class="ar-text">تحذير</span></th>
+                        <th class="text-center">Fail<br><span class="ar-text">فاشل</span></th>
+                        <th class="text-center">Checks<br><span class="ar-text">الفحوصات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for run in runs|reverse %}
+                    <tr class="align-middle">
+                        <td class="latin-number">
+                            {{ run.created_at.strftime('%Y-%m-%d %H:%M') if run.created_at else '—' }}
+                        </td>
+                        <td>{{ status_badge(run.status) }}</td>
+                        <td class="text-center text-success latin-number">{{ run.passes }}</td>
+                        <td class="text-center text-warning latin-number">{{ run.warnings }}</td>
+                        <td class="text-center text-danger latin-number">{{ run.failures }}</td>
+                        <td class="text-center latin-number">{{ run.total }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

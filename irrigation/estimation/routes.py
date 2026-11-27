@@ -325,6 +325,61 @@ def quote_save(project_id):
     return redirect(url_for('estimation.quote_view', project_id=project_id))
 
 
+def quote_breakdown(lines, estimation):
+    """The quote line by line: what is priced, what still needs a price."""
+    prices = estimation.get('prices') or {}
+    priced, unpriced = [], []
+    for line in lines:
+        entry = dict(line)
+        entry['quantity'] = _as_float(line.get('quantity'), 0)
+        entry['unit_price'] = _as_float(prices.get(line['key']), 0)
+        entry['amount'] = entry['unit_price'] * entry['quantity']
+        (priced if entry['unit_price'] > 0 else unpriced).append(entry)
+
+    items = []
+    for item in estimation.get('items') or []:
+        quantity = _as_float(item.get('quantity'), 0)
+        unit_price = _as_float(item.get('unit_price'), 0)
+        items.append({
+            'description': item.get('description', ''),
+            'quantity': quantity,
+            'unit': item.get('unit') or 'unit',
+            'unit_price': unit_price,
+            'amount': quantity * unit_price,
+        })
+    return priced, unpriced, items
+
+
+@estimation_bp.route('/<int:project_id>/result')
+@login_required
+def result_view(project_id):
+    """The estimation result: the priced quote and the return it promises."""
+    project = get_project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    lines, kpis = compute_quantities(project)
+    estimation = _get_saved_estimation(project)
+    totals = quote_totals(lines, estimation)
+    priced, unpriced, items = quote_breakdown(lines, estimation)
+    assumptions = roi_assumptions(estimation)
+    trees_count = mongo.db.trees.count_documents({'project_id': project_id})
+    roi = compute_roi(lines, estimation, assumptions, trees_count)
+
+    return render_template(
+        'estimation/result.html',
+        project=project,
+        kpis=kpis,
+        estimation=estimation,
+        currency=estimation.get('currency') or 'MAD',
+        totals=totals,
+        priced=priced,
+        unpriced=unpriced,
+        items=items,
+        roi=roi,
+    )
+
+
 @estimation_bp.route('/<int:project_id>/roi')
 @login_required
 def roi_view(project_id):

@@ -10,10 +10,13 @@ Irrigation Planning System - A Flask-based web application for irrigation planni
 ## Architecture Overview
 
 ### Main Tab Navigation Structure
-The main navigation tabs follow this order:
+The main navigation tabs follow this order (an Admin gets Users first; a Project
+Owner sees only Map Overview, Estimation, Report, Follow Up and Analyses):
 ```
-Project - Water Resource - Geometry - Pipes - Trees - Components - Estimation - Report
+Users - Project - Water Resource - Geometry - Pipes - Trees - Components - Map Overview - Validation - Estimation - Report - Follow Up - Analyses
 ```
+Every tab and sub-tab is implemented: a tab without a project selected is drawn
+disabled ("Open a project first") rather than pointing at a missing page.
 
 ### Sub-Tab Structure
 
@@ -44,16 +47,22 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 
 #### 6. Components
 - **Valves**: Master, sector and zone valves
-- **Connectors**: Connectors to dripline (Coming Soon placeholder)
-- **Reductors**: Diameter reductions (Coming Soon placeholder)
-- **Air Removal**: Air release points (Coming Soon placeholder)
-- **Reduce Pressure**: Pressure reducers (Coming Soon placeholder)
-- **Terminators**: Line terminators (Coming Soon placeholder)
+- **Connectors**: Connectors to dripline (add, edit, rename, validate, remove)
+- **Reductors**: Diameter reductions (add, edit, rename, validate, remove)
+- **Air Removal**: Air release points (add, edit, rename, validate, remove)
+- **Reduce Pressure**: Pressure reducers (add, edit, rename, validate, remove)
+- **Terminators**: Line terminators (add, edit, rename, validate, remove)
+- All six tabs share `irrigation/components/routes.py` (`COMPONENT_TABS`) and
+  `templates/components/component_tab.html`; everything lands in
+  `network_elements` and feeds the piping report and the quote.
 
 #### 7. Estimation
 - **Pricing**: Estimation pricing configuration (prices, items, notes, discount, tax)
 - **ROI**: Return on investment after 5 years of exploitation (investment from the priced quote, yearly revenue and costs, yearly cash flow, ROI %, payback; assumptions saved per project)
-- **Result**: Estimation results and calculations (Coming Soon placeholder)
+- **Result**: The estimation result on one page (`/estimation/<id>/result`):
+  the priced quote line by line (with the quantities still unpriced), subtotal,
+  discount, tax and total investment, then the 5-year return (revenue, cost, net,
+  cumulative, net profit, ROI %, payback) and the project figures.
 
 #### 8. Report
 - **DPA** sub-tab (`/report/<id>/dpa`): lists the 22 printed chapters with the entry
@@ -70,6 +79,37 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 - Every figure is read from the project entries (water sources, sectors/zones/
   rows/trees, pipes, components, estimation); missing entries print a labelled
   placeholder instead of a blank page.
+
+#### 9. Validation
+- **Charts** (`/engineering/<id>/charts`): the last validation read graphically —
+  status and pass/warning/fail counts, a bar per area of the project (project,
+  network, pipes & fittings, sectors, zones, trees), a stacked bar per run over
+  the last ten runs, and the run history table. Empty until the Standard tab has
+  run at least once.
+- **Standard** (`/engineering/<id>`): runs the engineering validation
+  (geometry, hydraulics, connectivity, valves, dripline, water source, trees),
+  lists every check with its recommendation and the automatic fix button, and
+  keeps the regeneration report.
+
+#### 10. Follow Up
+- **Soil Analysis**: soil readings per sector/zone (pH, EC, OM, N, P, K, notes)
+- **Water Analysis**: water readings per water point (pH, EC, TDS, hardness, nitrate)
+- **History of Visit**: every recorded reading, newest first
+- **Visit**: field visit with photos/videos and observations
+- **Suggest**: suggestions derived from the readings
+- Records live in `project.followup` (`soil[]`, `water[]`, `visits[]`).
+
+#### 11. Analyses
+- **Water**: every water analysis of the project and the verdict of the latest
+  reading per water point
+- **Soil**: the analysis log scored with the Soil Quality Index — land, sector
+  and zone score (0–100 with class), trend against the previous analysis, the
+  limiting indicator, the score breakdown of the weakest zone and the constants
+- **Synthes**: soil score and water verdict side by side per zone with the
+  actions to take
+- SQI constants live in `irrigation/analyses/scoring.py`; the tab reads the same
+  records as Follow Up, and its forms post to the Follow Up endpoints with
+  `next=analyses` so a save returns here.
 
 ## Technical Details
 
@@ -96,7 +136,8 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 - **Collections**: `user` and `project` only
 - **Model**: land/water/sector/zone/row/tree/pipes/components/reports are embedded in each project document; see `DATABASE.md`
 - **Roles**: Admin, Project Admin, Project Owner (enforced in `irrigation/access.py`)
-  - Project Owner is read-only for their own project: they cannot create, edit or remove it, and only Map Overview, Estimation, Report and Follow Up are available (the other tabs redirect to Map Overview)
+  - Project Owner is read-only for their own project: they cannot create, edit or remove it, and only Map Overview, Estimation, Report, Follow Up and Analyses are available (the other tabs redirect to Map Overview)
+  - Admin and Project Admin see every main tab and every sub-tab
 
 ### Key Features
 - Bilingual interface (English/Arabic)
@@ -156,8 +197,12 @@ With sub-tabs:
 - **Pipes**: Main Pipe (MP) - Second Pipe (SP) - Zone Pipe (ZP)
 - **Trees**: Rows - Trees
 - **Components**: Valves - Connectors - Reductors - Air Removal - Reduce Pressure - Terminators
-- **Estimation**: Pricing - ROI - Result (Coming Soon)
+- **Map Overview**: the project map (layers, edit, elevation heatmap)
+- **Validation**: Charts - Standard
+- **Estimation**: Pricing - ROI - Result
 - **Report**: DPA (list of the printed chapters, entry states and the circle button that generates the report). The printable report keeps "En-tête & documents" (report settings) and "Imprimer / PDF" in its toolbar.
+- **Follow Up**: Soil Analysis - Water Analysis - History of Visit - Visit - Suggest
+- **Analyses**: Water - Soil - Synthes
 
 ### API Endpoints
 Key API endpoints for rebuild:

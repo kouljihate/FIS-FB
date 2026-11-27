@@ -57,6 +57,98 @@ def validation_view(project_id):
                            defaults=ENGINEERING_DEFAULTS)
 
 
+#: Friendly bilingual names for the areas the validation engine reports on.
+VALIDATION_AREAS = {
+    'project': ('Project', 'المشروع'),
+    'network': ('Network', 'الشبكة'),
+    'network_element': ('Pipes & fittings', 'الأنابيب والملحقات'),
+    'sector': ('Sectors', 'القطاعات'),
+    'zone': ('Zones', 'المناطق'),
+    'tree': ('Trees', 'الأشجار'),
+}
+
+
+@engineering_bp.route('/<int:project_id>/charts')
+@login_required
+def charts_view(project_id):
+    """The validation charts: where the checks stand, area by area and run by run."""
+    project = get_project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    validation = get_last_validation(project_id)
+    history = get_validation_history(project_id, limit=10)
+
+    # Checks grouped by the part of the project they judge, so a bar shows
+    # whether the problem is geometry, pipes, valves or planting.
+    areas = {}
+    order = []
+    for check in (validation or {}).get('checks') or []:
+        key = check.get('object_type') or 'other'
+        if key not in areas:
+            label = VALIDATION_AREAS.get(key, (key.replace('_', ' ').title(), ''))
+            areas[key] = {
+                'key': key,
+                'label_en': label[0],
+                'label_ar': label[1],
+                'pass': 0,
+                'warning': 0,
+                'fail': 0,
+                'checks': [],
+            }
+            order.append(key)
+        area = areas[key]
+        severity = check.get('severity') or 'pass'
+        if severity not in ('pass', 'warning', 'fail'):
+            severity = 'pass'
+        area[severity] += 1
+        area['checks'].append(check)
+
+    area_rows = []
+    for key in order:
+        area = areas[key]
+        total = area['pass'] + area['warning'] + area['fail']
+        area['total'] = total
+        for field in ('pass', 'warning', 'fail'):
+            area[field + '_pct'] = (area[field] * 100.0 / total) if total else 0.0
+        area_rows.append(area)
+
+    # The history, oldest first, so the bars read left to right in time.
+    runs = []
+    for entry in reversed(history):
+        summary = entry.get('summary') or {}
+        total = summary.get('total_checks') or 0
+        runs.append({
+            'created_at': entry.get('created_at'),
+            'status': summary.get('status') or 'unknown',
+            'passes': summary.get('passes') or 0,
+            'warnings': summary.get('warnings') or 0,
+            'failures': summary.get('failures') or 0,
+            'total': total,
+        })
+
+    summary = (validation or {}).get('summary') or {}
+    total_checks = summary.get('total_checks') or 0
+    severity = {}
+    for field in ('passes', 'warnings', 'failures'):
+        count = summary.get(field) or 0
+        severity[field] = {
+            'count': count,
+            'pct': (count * 100.0 / total_checks) if total_checks else 0.0,
+        }
+
+    return render_template(
+        'engineering/validation_charts.html',
+        project=project,
+        validation=validation,
+        summary=summary,
+        severity=severity,
+        area_rows=area_rows,
+        runs=runs,
+        total_checks=total_checks,
+    )
+
+
 @engineering_bp.route('/<int:project_id>/run', methods=['POST'])
 @login_required
 def run_validation(project_id):
