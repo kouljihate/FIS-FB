@@ -1163,6 +1163,74 @@ def export_kml(project_id):
     )
 
 
+@project_bp.route('/<int:project_id>/boundary', methods=['POST'])
+@login_required
+@editor_required
+def update_boundary(project_id):
+    """Save an edited land boundary polygon and return recomputed metrics."""
+    project = require_project(project_id)
+    if not project:
+        return jsonify({'ok': False, 'error': 'Project not found'}), 404
+
+    data = request.get_json(silent=True) or {}
+    geometry = data.get('geometry')
+    if not isinstance(geometry, dict) or geometry.get('type') != 'Polygon':
+        return jsonify({'ok': False, 'error': 'Invalid geometry / هندسة غير صالحة'}), 400
+
+    coords = geometry.get('coordinates')
+    if not isinstance(coords, list) or not coords or not isinstance(coords[0], list):
+        return jsonify({'ok': False, 'error': 'Invalid coordinates / إحداثيات غير صالحة'}), 400
+
+    ring = coords[0]
+    if not isinstance(ring, list) or len(ring) < 4:
+        return jsonify({'ok': False, 'error': 'Boundary ring too short / حلقة الحدود قصيرة'}), 400
+
+    normalized = []
+    for point in ring:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            return jsonify({'ok': False, 'error': 'Invalid point / نقطة غير صالحة'}), 400
+        try:
+            lng = float(point[0])
+            lat = float(point[1])
+        except (TypeError, ValueError):
+            return jsonify({'ok': False, 'error': 'Invalid coordinate / إحداثي غير صالح'}), 400
+        normalized.append([lng, lat])
+    if normalized[0] != normalized[-1]:
+        normalized.append([normalized[0][0], normalized[0][1]])
+
+    new_rings = [normalized]
+    for hole in coords[1:]:
+        if not isinstance(hole, list):
+            continue
+        hnorm = []
+        for point in hole:
+            if not isinstance(point, (list, tuple)) or len(point) < 2:
+                continue
+            try:
+                hnorm.append([float(point[0]), float(point[1])])
+            except (TypeError, ValueError):
+                continue
+        if len(hnorm) >= 4:
+            if hnorm[0] != hnorm[-1]:
+                hnorm.append([hnorm[0][0], hnorm[0][1]])
+            new_rings.append(hnorm)
+
+    geometry = {'type': 'Polygon', 'coordinates': new_rings}
+    metrics = _boundary_metrics(geometry)
+    area_ha = (metrics['area_m2'] / 10000.0) if metrics.get('area_m2') is not None else None
+
+    mongo.db.projects.update_one(
+        {'id': project_id},
+        {'$set': {'boundary': geometry, 'land.map': geometry}}
+    )
+    return jsonify({
+        'ok': True,
+        'area_m2': metrics.get('area_m2'),
+        'perimeter_m': metrics.get('perimeter_m'),
+        'area_ha': area_ha,
+    })
+
+
 @project_bp.route('/<int:project_id>/delete', methods=['POST'])
 @login_required
 @editor_required

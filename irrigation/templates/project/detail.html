@@ -230,7 +230,7 @@
                                 </tr>
                                 <tr>
                                     <th style="text-align: left;">Area</th>
-                                    <td style="text-align: center;">
+                                    <td style="text-align: center;" id="land-area-cell">
                                         {% if land_info.area_m2 %}
                                         {{ '{:,.0f}'.format(land_info.area_m2) }} m²
                                         <span class="text-muted">({{ '{:.2f}'.format(land_info.area_m2 / 10000) }} ha)</span>
@@ -242,7 +242,7 @@
                                 </tr>
                                 <tr>
                                     <th style="text-align: left;">Perimeter</th>
-                                    <td style="text-align: center;">
+                                    <td style="text-align: center;" id="land-perimeter-cell">
                                         {% if land_info.perimeter_m %}
                                         {{ '{:,.0f}'.format(land_info.perimeter_m) }} m
                                         {% else %}
@@ -1051,6 +1051,30 @@ document.addEventListener('DOMContentLoaded', function() {
             url: '{{ url_for("engineering.elevation_heatmap", project_id=project.id) }}',
             ramp: 'blue-red'
         }
+        {% if current_user.can_edit_projects %},
+        boundaryEditor: {
+            url: '{{ url_for("project.update_boundary", project_id=project.id) }}',
+            onSaved: function(metrics) {
+                var areaCell = document.getElementById('land-area-cell');
+                if (areaCell) {
+                    if (metrics && metrics.area_m2 != null) {
+                        areaCell.innerHTML = Number(metrics.area_m2).toLocaleString('en-US', {maximumFractionDigits: 0}) + ' m² ' +
+                            '<span class="text-muted">(' + (Number(metrics.area_m2) / 10000).toFixed(2) + ' ha)</span>';
+                    } else {
+                        areaCell.innerHTML = '<span class="text-muted">-</span>';
+                    }
+                }
+                var perimCell = document.getElementById('land-perimeter-cell');
+                if (perimCell) {
+                    if (metrics && metrics.perimeter_m != null) {
+                        perimCell.innerHTML = Number(metrics.perimeter_m).toLocaleString('en-US', {maximumFractionDigits: 0}) + ' m';
+                    } else {
+                        perimCell.innerHTML = '<span class="text-muted">-</span>';
+                    }
+                }
+            }
+        }
+        {% endif %}
     });
 
     // Elevation has its own gradient legend (bottom right), so this one only

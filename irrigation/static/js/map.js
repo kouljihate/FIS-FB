@@ -4,6 +4,10 @@
 let map = null;
 let drawLayer = null;
 let featureLayer = null;
+let boundaryLayer = null;
+let boundaryEditorOptions = null;
+let boundaryEditorButtons = null;
+let boundaryEditing = false;
 let drawnItems = null;
 let mapSelectionMode = false;
 let mapRulerActive = false;
@@ -370,6 +374,19 @@ function geometryUrlWithTypes(types) {
 
 // Add a fetched FeatureCollection to the visible map the same way the initial
 // load does (labels, filters, popups are all wired by `featureLayer`).
+function findBoundaryLayer() {
+    if (!featureLayer) return null;
+    let found = null;
+    featureLayer.eachLayer(function(layer) {
+        if (layer.feature && layer.feature.properties &&
+            layer.feature.properties.type === 'boundary') {
+            found = layer;
+        }
+    });
+    boundaryLayer = found;
+    return found;
+}
+
 function addGeometryFeatures(data) {
     if (!data) return;
     data = filterHiddenFeatures(data);
@@ -381,6 +398,7 @@ function addGeometryFeatures(data) {
     applyAllComponentFilters(currentComponentFilters);
     styleSectorScope();
     syncTreeLabels();
+    findBoundaryLayer();
 }
 
 function categoryIsLoaded(category) {
@@ -1103,6 +1121,8 @@ function initMap(elementId, geojsonUrl, options = {}) {
     // categories later, when the matching filter button is switched on.
     lazyGeometry = !!(options.lazyFilters && Array.isArray(options.mapFiltersOn));
     loadedFeatureTypes.clear();
+    boundaryEditorOptions = options.boundaryEditor || null;
+    boundaryEditing = false;
 
     const mapHeight = options.height || '500px';
     mapElement.style.height = mapHeight;
@@ -1270,6 +1290,49 @@ function initMap(elementId, geojsonUrl, options = {}) {
     sectorSelection = null;
     if (options.sectorSelect && options.sectorSelect.enabled !== false) {
         setupSectorSelection(map, options.sectorSelect);
+    }
+
+    // Boundary editor control (Project Detail): select/edit the land boundary.
+    if (boundaryEditorOptions) {
+        const boundaryControl = L.control({ position: 'topleft' });
+        boundaryControl.onAdd = function() {
+            const group = L.DomUtil.create('div', 'leaflet-bar boundary-editor-control');
+            L.DomEvent.disableClickPropagation(group);
+            const editBtn = L.DomUtil.create('button', 'geometry-map-select-button', group);
+            editBtn.type = 'button';
+            editBtn.title = 'Edit Boundary / تعديل حدود الأرض';
+            editBtn.setAttribute('aria-label', 'Edit Boundary / تعديل حدود الأرض');
+            editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
+            const saveBtn = L.DomUtil.create('button', 'geometry-map-select-button', group);
+            saveBtn.type = 'button';
+            saveBtn.title = 'Save / حفظ';
+            saveBtn.setAttribute('aria-label', 'Save / حفظ');
+            saveBtn.innerHTML = '<i class="bi bi-check-lg"></i>';
+            saveBtn.disabled = true;
+            const cancelBtn = L.DomUtil.create('button', 'geometry-map-select-button', group);
+            cancelBtn.type = 'button';
+            cancelBtn.title = 'Cancel / إلغاء';
+            cancelBtn.setAttribute('aria-label', 'Cancel / إلغاء');
+            cancelBtn.innerHTML = '<i class="bi bi-x-lg"></i>';
+            cancelBtn.disabled = true;
+            boundaryEditorButtons = { editBtn: editBtn, saveBtn: saveBtn, cancelBtn: cancelBtn };
+            L.DomEvent.on(editBtn, 'click', function(event) {
+                L.DomEvent.stop(event);
+                startBoundaryEdit();
+            });
+            L.DomEvent.on(saveBtn, 'click', function(event) {
+                L.DomEvent.stop(event);
+                if (saveBtn.disabled) return;
+                saveBoundaryEdit();
+            });
+            L.DomEvent.on(cancelBtn, 'click', function(event) {
+                L.DomEvent.stop(event);
+                if (cancelBtn.disabled) return;
+                cancelBoundaryEdit();
+            });
+            return group;
+        };
+        boundaryControl.addTo(map);
     }
 
     // Feature layer for loaded data
@@ -2236,3 +2299,82 @@ document.addEventListener('keydown', function (event) {
     const fullscreenMap = document.querySelector('.map-fullscreen-active');
     if (fullscreenMap) toggleMapFullscreen(fullscreenMap.id);
 });
+
+// ---------- Boundary editor (Project Detail) ----------
+function _restoreBoundaryStyle(layer) {
+    if (!layer || !layer.setStyle) return;
+    layer.setStyle({ color: '#28a745', weight: 2, fillOpacity: 0.2 });
+}
+
+function startBoundaryEdit() {
+    if (boundaryEditing) return;
+    const layer = findBoundaryLayer();
+    if (!layer) {
+        alert('No land boundary on this map / لا توجد حدود أرض على الخريطة');
+        return;
+    }
+    boundaryEditing = true;
+    boundaryLayer = layer;
+    if (layer.setStyle) layer.setStyle({ color: '#dc3545', weight: 3, fillOpacity: 0.15 });
+    try { layer.editing.enable(); } catch (e) { console.error('editing.enable failed', e); }
+    if (boundaryEditorButtons) {
+        boundaryEditorButtons.editBtn.disabled = true;
+        boundaryEditorButtons.saveBtn.disabled = false;
+        boundaryEditorButtons.cancelBtn.disabled = false;
+    }
+}
+
+function cancelBoundaryEdit() {
+    if (!boundaryEditing || !boundaryLayer) return;
+    try { boundaryLayer.editing.revertLayers(); } catch (e) { console.warn('revertLayers failed', e); }
+    try { boundaryLayer.editing.disable(); } catch (e) {}
+    _restoreBoundaryStyle(boundaryLayer);
+    boundaryEditing = false;
+    if (boundaryEditorButtons) {
+        boundaryEditorButtons.editBtn.disabled = false;
+        boundaryEditorButtons.saveBtn.disabled = true;
+        boundaryEditorButtons.cancelBtn.disabled = true;
+    }
+}
+
+function saveBoundaryEdit() {
+    if (!boundaryEditing || !boundaryLayer) return;
+    let geo = null;
+    try { geo = boundaryLayer.toGeoJSON(); } catch (e) { console.error(e); }
+    const geometry = (geo && geo.geometry) ? geo.geometry : geo;
+    if (!geometry) {
+        alert('Could not read boundary / تعذر قراءة الحدود');
+        return;
+    }
+    const be = boundaryEditorOptions || {};
+    const url = be.url;
+    if (!url) {
+        alert('No save URL / لا يوجد رابط حفظ');
+        return;
+    }
+    fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ geometry: geometry })
+    }).then(function(response) { return response.json(); })
+      .then(function(data) {
+        if (data && data.ok) {
+            try { boundaryLayer.editing.disable(); } catch (e) {}
+            _restoreBoundaryStyle(boundaryLayer);
+            boundaryEditing = false;
+            if (boundaryEditorButtons) {
+                boundaryEditorButtons.editBtn.disabled = false;
+                boundaryEditorButtons.saveBtn.disabled = true;
+                boundaryEditorButtons.cancelBtn.disabled = true;
+            }
+            if (typeof be.onSaved === 'function') {
+                try { be.onSaved(data); } catch (e) { console.error(e); }
+            }
+        } else {
+            alert((data && data.error) ? data.error : 'Save failed / فشل الحفظ');
+        }
+      }).catch(function(err) {
+        console.error(err);
+        alert('Save failed / فشل الحفظ');
+      });
+}
