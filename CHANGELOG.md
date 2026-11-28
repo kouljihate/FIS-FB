@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.84 - 2026-11-28
+
+### Added
+- Yearly Planning sub-tab under Follow Up: planned activities for the year (planned date, sector/zone, activity, notes) with add and remove, stored in `project.followup.yearly[]` and served at `/followup/<id>/yearly`
+
 ## 0.4.83 - 2026-11-28
 
 ### Changed

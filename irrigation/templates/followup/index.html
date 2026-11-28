@@ -489,6 +489,91 @@
         </div>
     </div>
 </div>
+{% elif section == 'yearly' %}
+{#- 6. Yearly Planning: the activities planned for the year -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-calendar3"></i> 6. Yearly Planning / التخطيط السنوي</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#yearlyForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="yearlyForm">
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('followup.yearly_add', project_id=project.id) }}">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">Sector / Zone — القطاع / المنطقة</label>
+                        {{ zone_select('zone') }}
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Planned date / التاريخ المخطط</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Activity / النشاط</label>
+                        <input type="text" name="activity" class="form-control" required
+                               placeholder="Fertilise the olive rows / تسميد صفوف الزيتون">
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Activity<br><span class="ar-text">النشاط</span></th>
+                        <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in yearly %}
+                    <tr class="align-middle">
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td><strong>{{ record.activity or '—' }}</strong></td>
+                        <td>{% if record.sector or record.zone %}{{ record.sector or '' }}{% if record.sector and record.zone %} — {% endif %}{{ record.zone or '' }}{% else %}—{% endif %}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                        <td class="text-end">
+                            <form method="POST" action="{{ url_for('followup.yearly_remove', project_id=project.id) }}"
+                                  onsubmit="return confirm('Remove this plan entry? / إزالة بند الخطة؟');">
+                                <input type="hidden" name="record_id" value="{{ record.id }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger" title="Remove / إزالة">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            No yearly plan yet / لا توجد خطة سنوية بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="5" class="text-center">Total planned activities / إجمالي الأنشطة المخططة: {{ yearly|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
 {% endif %}
 {% endblock %}
 

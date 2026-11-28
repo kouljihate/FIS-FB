@@ -6,12 +6,14 @@ Sub-sections (after Report):
   3. History of Visit
   4. Visit: photo of tree/crop + timestamp + notes (audio + text)
   5. Suggest what is needed for the soil according to the plants
+  6. Yearly Planning: the activities planned for the year, by date and zone
 
 The records are kept on the project document, under ``project.followup``::
 
     followup.soil[]   {id, date, sector, zone, ph, ec, om, n, p, k, notes}
     followup.water[]  {id, date, source, ph, ec, tds, hardness, nitrate, notes}
     followup.visits[] {id, date, sector, zone, plant, notes, photo, audio}
+    followup.yearly[] {id, date, sector, zone, activity, notes}
 
 The visit photo and its audio note are stored under ``uploads/followup/<id>/``
 and served by the application's own ``auth.uploaded_file`` route.
@@ -31,7 +33,7 @@ from irrigation.extensions import mongo
 
 followup_bp = Blueprint('followup', __name__, url_prefix='/followup')
 
-SECTIONS = ('soil', 'water', 'history', 'visit', 'suggest')
+SECTIONS = ('soil', 'water', 'history', 'visit', 'suggest', 'yearly')
 
 PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
 AUDIO_EXTENSIONS = ('.webm', '.mp3', '.wav', '.ogg', '.m4a', '.mp4', '.aac')
@@ -54,7 +56,7 @@ def _records(project):
     if not isinstance(raw, dict):
         raw = {}
     data = {}
-    for key in ('soil', 'water', 'visits'):
+    for key in ('soil', 'water', 'visits', 'yearly'):
         value = raw.get(key)
         data[key] = ([dict(record) for record in value if isinstance(record, dict)]
                      if isinstance(value, list) else [])
@@ -384,6 +386,9 @@ def _section_view(project_id, section):
                              reverse=True),
         visits=visits,
         suggestions=suggestions,
+        yearly=sorted(records['yearly'],
+                      key=lambda record: (record.get('date') or '',
+                                          record.get('id') or 0)),
         today=datetime.date.today().isoformat(),
         now=datetime.datetime.now().replace(microsecond=0).isoformat(sep='T')[:16],
     )
@@ -445,6 +450,16 @@ def visit(project_id):
 @login_required
 def suggest(project_id):
     return _section_view(project_id, 'suggest')
+
+
+@followup_bp.route('/<int:project_id>/yearly-planning')
+@followup_bp.route('/<int:project_id>/yearly_planning')
+@followup_bp.route('/<int:project_id>/yearly-plan')
+@followup_bp.route('/<int:project_id>/year-plan')
+@followup_bp.route('/<int:project_id>/yearly')
+@login_required
+def yearly(project_id):
+    return _section_view(project_id, 'yearly')
 
 
 # ---------------------------------------------------------------------------
@@ -635,6 +650,60 @@ def visit_remove(project_id):
     return _section_endpoint(project_id, 'visit')
 
 
+# ---------------------------------------------------------------------------
+# 6. Yearly Planning: what is planned for the year
+# ---------------------------------------------------------------------------
+@followup_bp.route('/<int:project_id>/yearly/add', methods=['POST'])
+@login_required
+def yearly_add(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    zones = _zones(project)
+
+    sector_id, zone_id = _option_value(_text('zone'))
+    sector, zone = _zone_label(zones, sector_id, zone_id)
+
+    record = {
+        'id': _next_id(records['yearly']),
+        'date': _date('date'),
+        'sector': sector,
+        'zone': zone,
+        'activity': _text('activity'),
+        'notes': _text('notes'),
+    }
+    if not record['activity']:
+        flash('Write the planned activity / اكتب النشاط المخطط', 'warning')
+        return _section_endpoint(project_id, 'yearly')
+
+    records['yearly'].append(record)
+    _save(project_id, project, records)
+    flash('Yearly plan saved / تم حفظ الخطة السنوية', 'success')
+    return _section_endpoint(project_id, 'yearly')
+
+
+@followup_bp.route('/<int:project_id>/yearly/remove', methods=['POST'])
+@login_required
+def yearly_remove(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    kept = [record for record in records['yearly'] if record.get('id') != record_id]
+    if len(kept) == len(records['yearly']):
+        flash('Plan entry not found / بند الخطة غير موجود', 'warning')
+    else:
+        records['yearly'] = kept
+        _save(project_id, project, records)
+        flash('Plan entry removed / تمت إزالة بند الخطة', 'success')
+    return _section_endpoint(project_id, 'yearly')
+
+
 # Generic section dispatcher for other slug spellings
 @followup_bp.route('/<int:project_id>/<section>')
 @login_required
@@ -645,6 +714,8 @@ def section(project_id, section):
         'visits': 'visit', 'suggestions': 'suggest',
         'soilsuggestions': 'suggest', 'soilsuggestion': 'suggest',
         'recommendation': 'suggest',
+        'yearlyplanning': 'yearly', 'yearplan': 'yearly',
+        'yearlyplan': 'yearly', 'plan': 'yearly',
     }
     slug = section.lower().replace('-', '').replace('_', '')
     if slug in SECTIONS:
