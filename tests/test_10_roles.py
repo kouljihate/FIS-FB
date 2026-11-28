@@ -5,8 +5,8 @@
 * A Project Owner sees the one project they own, and is sent back to the
   project list with a "Project not found" message for every other one.
 * A Project Owner is a read-only viewer of their own project: they cannot
-  create, edit or remove it, and only Map Overview, Estimation, Report, Follow Up
-  and Analyses are available to them (the other tabs redirect to Map Overview).
+  create, edit or remove it, and only Map Overview, Estimation, Report and
+  Follow Up are available to them (the other tabs redirect to Map Overview).
 * Both build roles see every tab and every sub-tab, and each of those links
   opens a page (an Admin additionally gets the Users tab, which a Project Admin
   does not).
@@ -110,7 +110,6 @@ TABS: list[tuple[str, list[str]]] = [
     ('Report', ['DPA']),
     ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
                    'Suggest']),
-    ('Analyses', ['Water', 'Soil', 'Synthes']),
 ]
 
 #: The five reading tabs a Project Owner gets, with their sub-tabs.
@@ -120,7 +119,6 @@ OWNER_TABS: list[tuple[str, list[str]]] = [
     ('Report', ['DPA']),
     ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
                    'Suggest']),
-    ('Analyses', ['Water', 'Soil', 'Synthes']),
 ]
 
 #: Sub-tabs that legitimately stay disabled until their prerequisite is met.

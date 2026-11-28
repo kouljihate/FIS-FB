@@ -171,11 +171,6 @@
                                                           'followup_underscore.index', 'followup_underscore.soil', 'followup_underscore.water', 'followup_underscore.history', 'followup_underscore.visit', 'followup_underscore.suggest', 'followup_underscore.section',
                                                           'followup_camel.index', 'followup_camel.soil', 'followup_camel.water', 'followup_camel.history', 'followup_camel.visit', 'followup_camel.suggest', 'followup_camel.section']) }}
                 </li>
-                <li class="nav-item">
-                    {{ workflow_tab('Analyses / التحاليل', 'bi-clipboard-data',
-                                    url_for('analyses.water', project_id=workflow_project_id) if workflow_project_id else none,
-                                    workflow_endpoint in ['analyses.index', 'analyses.water', 'analyses.soil', 'analyses.synthes']) }}
-                </li>
             </ul>
         </div>
     </nav>
