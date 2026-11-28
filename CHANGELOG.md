@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.82 - 2026-11-28
+
+### Added
+- land boundary editor on Project Detail: the map toolbar gains edit/save/cancel controls, and POST /project/<id>/boundary normalizes the drawn polygon, stores it as `boundary` and `land.map`, and returns the new area and perimeter for the Land Info card
+
+### Changed
+- the Analyses main tab is removed (its pages remain reachable through the analyses blueprint); Admin now sees 12 tabs and Project Owner 5
+- role tests expect the tab list without Analyses
+
 ## 0.4.81 - 2026-11-21
 
 ### Changed
