@@ -239,12 +239,16 @@ footer {
     color: rgba(255, 255, 255, 0.85);
 }
 
-/* Database status next to the version badge: green dot when MongoDB answers,
-   red when it does not. */
+/* Database status next to the version badge: a database icon that turns green
+   when MongoDB answers and red when it does not. */
+.db-badge {
+    cursor: default;
+}
+
 .db-badge .db-status-icon {
-    font-size: 0.6rem;
-    vertical-align: 0.1em;
-    margin-right: 0.2em;
+    font-size: 0.78rem;
+    vertical-align: -0.05em;
+    margin-right: 0;
 }
 
 .db-badge.db-ready .db-status-icon {
@@ -1962,6 +1966,13 @@ footer {
 .version-badge {
     background-color: rgba(186, 179, 154, 0.15);
     color: var(--pal-ink);
+}
+
+/* Version number of the running app: yellow, like the page id tag. */
+.version-badge.version-number-badge {
+    background-color: #f5c518;
+    color: #1f2430;
+    font-weight: 600;
 }
 
 /* ── Dark ink for text placed on pastel backgrounds ──────────────────────── */

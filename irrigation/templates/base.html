@@ -300,10 +300,11 @@
                 <div class="col-4 text-end">
                     <span class="footer-badges">
                         <span class="badge version-badge repo-badge"><i class="bi bi-git"></i> {{ app_repo }}</span>
-                        <span class="badge version-badge">v{{ app_version }}</span>
+                        <span class="badge version-badge version-number-badge">v{{ app_version }}</span>
                         <span class="badge version-badge db-badge {{ 'db-ready' if db_ready else 'db-down' }}"
-                              title="Database / قاعدة البيانات: {{ 'Ready' if db_ready else 'Not ready' }}">
-                            <i class="bi bi-circle-fill db-status-icon"></i> {{ 'Ready' if db_ready else 'Not' }}
+                              title="Database / قاعدة البيانات: {{ 'Ready' if db_ready else 'Not ready' }}"
+                              aria-label="Database {{ 'ready' if db_ready else 'not ready' }} / قاعدة البيانات {{ 'جاهزة' if db_ready else 'غير جاهزة' }}">
+                            <i class="bi bi-database-fill db-status-icon" aria-hidden="true"></i>
                         </span>
                         {% if ui_page %}
                         <span class="badge version-badge page-id-badge" id="pageIdBadge"

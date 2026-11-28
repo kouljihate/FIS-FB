@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.83 - 2026-11-28
+
+### Changed
+- footer version tag is yellow (same tone as the page id tag)
+- footer database tag shows a database icon instead of the "Ready"/"Not" text: green while MongoDB answers, red when it does not, with the state moved to the tag's title and aria-label
+
 ## 0.4.82 - 2026-11-28
 
 ### Added
