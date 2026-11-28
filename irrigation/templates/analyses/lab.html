@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+
+{% block title %}Lab Reports / تقارير المخبر{% endblock %}
+
+{% block content %}
+<div class="wf-page-header mb-3">
+    <h2 class="wf-title-en">Analyses</h2>
+    <i class="bi bi-clipboard-data wf-icon" aria-hidden="true"></i>
+    <h2 class="wf-title-ar" lang="ar">التحاليل</h2>
+</div>
+
+<div class="mb-3">
+    <span class="badge bg-primary"><i class="bi bi-folder"></i> {{ project.name }}</span>
+    <span class="text-muted small ms-2">The laboratory reports as delivered, depth by depth /
+        تقارير المخبر كما وردت، عمقا بعمق</span>
+</div>
+
+{#- The collection: one card per laboratory report -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-file-earmark-medical"></i> Laboratory reports /
+            تقارير المخبر</strong>
+        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                data-bs-target="#labForm" title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse" id="labForm">
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('analyses.lab_add', project_id=project.id) }}">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Laboratory / المخبر</label>
+                        <input type="text" name="lab_name" class="form-control" placeholder="AGRILABO">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Report no. / رقم التقرير</label>
+                        <input type="text" name="report_no" class="form-control" placeholder="S1970-24">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date / التاريخ</label>
+                        <input type="date" name="date" class="form-control" value="{{ today }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Client / الحريف</label>
+                        <input type="text" name="client_name" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Client code / رمز الحريف</label>
+                        <input type="text" name="client_code" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Client address / عنوان الحريف</label>
+                        <input type="text" name="client_address" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Parcel ref. / مرجع القطعة</label>
+                        <input type="text" name="parcel_ref" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Area (ha) / المساحة</label>
+                        <input type="text" name="area_ha" class="form-control latin-number">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Culture / الزراعة</label>
+                        <input type="text" name="culture" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Previous crop / الزراعة السابقة</label>
+                        <input type="text" name="previous_culture" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Sample nature / نوع العينة</label>
+                        <input type="text" name="nature" class="form-control" value="Sol">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Sampling mode / طريقة الأخذ</label>
+                        <input type="text" name="sampling_mode" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Sampled by / أخذها</label>
+                        <input type="text" name="sampled_by" class="form-control">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label">GPS / الإحداثيات</label>
+                        <input type="text" name="gps" class="form-control">
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label">Parcel location / موقع القطعة</label>
+                        <input type="text" name="parcel_location" class="form-control">
+                    </div>
+                </div>
+
+                {% for group in groups %}
+                <h6 class="mt-3">{{ group.label }} / {{ group.label_fr }} /
+                    <span lang="ar">{{ group.label_ar }}</span></h6>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Parameter<br><span class="ar-text">المعيار</span></th>
+                                <th>Unit</th>
+                                {% for depth in depths %}
+                                <th class="text-center">{{ depth }} cm
+                                    <input type="text" name="labno__{{ depth }}"
+                                           class="form-control form-control-sm mt-1 latin-number"
+                                           placeholder="Lab no." title="Lab no. / رقم العينة">
+                                </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for field in group.fields %}
+                            <tr>
+                                <td>{{ field.label }}<div class="small text-muted" lang="ar">{{ field.label_ar }}</div></td>
+                                <td class="small text-muted">{{ field.unit or '—' }}</td>
+                                {% for depth in depths %}
+                                <td>
+                                    <input type="text" inputmode="decimal"
+                                           name="val__{{ depth }}__{{ field.key }}"
+                                           class="form-control form-control-sm latin-number">
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+
+                <div class="row g-2 mt-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Laboratory interpretation / تفسير المخبر
+                            <span class="small text-muted">(one paragraph per line)</span></label>
+                        <textarea name="interpretation" class="form-control" rows="4"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Fertilisation plan / برنامج التسميد
+                            <span class="small text-muted">(stage | nutrient | quantity per line)</span></label>
+                        <textarea name="plan" class="form-control" rows="4"
+                                  placeholder="Avant plantation | Phosphore | 0,40 UF/arbre"></textarea>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Notes / ملاحظات</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% for report in reports %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-start">
+        <div>
+            <strong><i class="bi bi-file-earmark-medical"></i>
+                {{ report.lab or 'Laboratory report' }}{% if report.report_no %}
+                — {{ report.report_no }}{% endif %}</strong>
+            <div class="small text-muted">
+                {{ report.date or '—' }}
+                {% if report.sample.nature %} · {{ report.sample.nature }}{% endif %}
+                {% if report.client.name %} · {{ report.client.name }}{% endif %}
+                {% if report.parcel.location %} · {{ report.parcel.location }}{% endif %}
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('analyses.lab_remove', project_id=project.id) }}"
+              onsubmit="return confirm('Remove this report? / إزالة هذا التقرير؟');">
+            <input type="hidden" name="record_id" value="{{ report.id }}">
+            <button type="submit" class="btn btn-circle btn-sm btn-outline-danger"
+                    title="Remove / إزالة"><i class="bi bi-trash"></i></button>
+        </form>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 small mb-3">
+            <div class="col-md-3"><span class="text-muted">Client / الحريف:</span>
+                {{ report.client.name or '—' }}{% if report.client.code %}
+                <span class="latin-number">({{ report.client.code }})</span>{% endif %}</div>
+            <div class="col-md-3"><span class="text-muted">Address / العنوان:</span>
+                {{ report.client.address or '—' }}</div>
+            <div class="col-md-3"><span class="text-muted">Parcel / القطعة:</span>
+                {{ report.parcel.reference or '—' }}</div>
+            <div class="col-md-3"><span class="text-muted">Area / المساحة:</span>
+                {% if report.parcel.area_ha %}<span class="latin-number">{{ report.parcel.area_ha }}</span> ha{% else %}—{% endif %}</div>
+            <div class="col-md-3"><span class="text-muted">Culture / الزراعة:</span>
+                {{ report.parcel.culture or '—' }}</div>
+            <div class="col-md-3"><span class="text-muted">Previous crop / السابقة:</span>
+                {{ report.parcel.previous_culture or '—' }}</div>
+            <div class="col-md-3"><span class="text-muted">Sampling / طريقة الأخذ:</span>
+                {{ report.sample.mode or '—' }}{% if report.sample.sampled_by %}
+                · {{ report.sample.sampled_by }}{% endif %}</div>
+            <div class="col-md-3"><span class="text-muted">GPS / الإحداثيات:</span>
+                {{ report.parcel.gps or '—' }}</div>
+        </div>
+
+        {% for table in report.tables %}
+        <h6 class="mt-3">{{ table.label }} / {{ table.label_fr }} /
+            <span lang="ar">{{ table.label_ar }}</span></h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Parameter<br><span class="ar-text">المعيار</span></th>
+                        <th>Unit</th>
+                        {% for sample in report.samples %}
+                        <th class="text-center">{{ sample.depth }} cm
+                            {% if sample.lab_no %}<div class="small text-muted latin-number">{{ sample.lab_no }}</div>{% endif %}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in table.rows %}
+                    <tr>
+                        <td>{{ row.label }}<div class="small text-muted" lang="ar">{{ row.label_ar }}</div></td>
+                        <td class="small text-muted">{{ row.unit or '—' }}</td>
+                        {% for cell in row.cells %}
+                        <td class="text-center latin-number">{{ cell }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endfor %}
+
+        {% if report.interpretation %}
+        <div class="mt-3">
+            <h6>Laboratory interpretation / تفسير المخبر</h6>
+            {% for paragraph in report.interpretation %}
+            <p class="small mb-1">{{ paragraph }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if report.plan %}
+        <div class="mt-3">
+            <h6>Fertilisation plan / برنامج التسميد</h6>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Stage<br><span class="ar-text">المرحلة</span></th>
+                            <th>Nutrient<br><span class="ar-text">العنصر</span></th>
+                            <th>Quantity<br><span class="ar-text">الكمية</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.plan %}
+                        <tr>
+                            <td>{{ row.stage or '—' }}</td>
+                            <td>{{ row.nutrient or '—' }}</td>
+                            <td class="latin-number">{{ row.quantity or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if report.notes %}
+        <p class="small text-muted mt-3 mb-0">Notes / ملاحظات: {{ report.notes }}</p>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="card shadow-sm">
+    <div class="card-body text-center text-muted py-4">
+        No laboratory report yet — add the one the laboratory sent you /
+        لا يوجد تقرير مخبر بعد، أضف التقرير الذي أرسله المخبر
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

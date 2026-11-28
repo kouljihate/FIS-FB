@@ -239,11 +239,12 @@
                 ('followup.suggest', url_for('followup.suggest', project_id=workflow_project_id), 'Suggest / اقتراح', 'bi-lightbulb', False),
                 ('followup.yearly', url_for('followup.yearly', project_id=workflow_project_id), 'Yearly Planning / التخطيط السنوي', 'bi-calendar3', False)
             ] %}
-        {% elif workflow_endpoint in ['analyses.index', 'analyses.water', 'analyses.soil', 'analyses.synthes'] %}
+        {% elif workflow_endpoint in ['analyses.index', 'analyses.water', 'analyses.soil', 'analyses.synthes', 'analyses.lab'] %}
             {% set workflow_subnav = [
                 ('analyses.water', url_for('analyses.water', project_id=workflow_project_id), 'Water / الماء', 'bi-water', False),
                 ('analyses.soil', url_for('analyses.soil', project_id=workflow_project_id), 'Soil / التربة', 'bi-droplet-half', False),
-                ('analyses.synthes', url_for('analyses.synthes', project_id=workflow_project_id), 'Synthes / التركيب', 'bi-diagram-3', False)
+                ('analyses.synthes', url_for('analyses.synthes', project_id=workflow_project_id), 'Synthes / التركيب', 'bi-diagram-3', False),
+                ('analyses.lab', url_for('analyses.lab', project_id=workflow_project_id), 'Lab Reports / تقارير المخبر', 'bi-file-earmark-medical', False)
             ] %}
         {% endif %}
         {% if workflow_subnav %}

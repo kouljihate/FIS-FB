@@ -4,7 +4,7 @@
 Irrigation Planning System - A Flask-based web application for irrigation planning and management.
 
 ## Current Version
-- **Version**: 0.4.84
+- **Version**: 0.4.85
 - **Last Updated**: 2026-11-28
 
 ## Architecture Overview
@@ -110,6 +110,12 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
   limiting indicator, the score breakdown of the weakest zone and the constants
 - **Synthes**: soil score and water verdict side by side per zone with the
   actions to take
+- **Lab Reports**: the laboratory reports as delivered, one card per report with
+  the client/parcel header, the values of every sampling depth (acido-basic
+  status, major elements, salinity, humus, texture, dissolved salts, trace
+  elements), the laboratory interpretation and the fertilisation plan. They live
+  in `project.analyses[]` (shape and parameter groups in
+  `irrigation/analyses/lab.py`) and are served at `/analyses/<id>/lab`.
 - SQI constants live in `irrigation/analyses/scoring.py`; the tab reads the same
   records as Follow Up, and its forms post to the Follow Up endpoints with
   `next=analyses` so a save returns here.
@@ -205,7 +211,7 @@ With sub-tabs:
 - **Estimation**: Pricing - ROI - Result
 - **Report**: DPA (list of the printed chapters, entry states and the circle button that generates the report). The printable report keeps "En-tête & documents" (report settings) and "Imprimer / PDF" in its toolbar.
 - **Follow Up**: Soil Analysis - Water Analysis - History of Visit - Visit - Suggest - Yearly Planning
-- **Analyses**: Water - Soil - Synthes
+- **Analyses**: Water - Soil - Synthes - Lab Reports
 
 ### API Endpoints
 Key API endpoints for rebuild:
@@ -228,7 +234,7 @@ Key API endpoints for rebuild:
 
 ### Version Control
 - Git branches: `project-settings-v1`
-- Version: 0.4.84
+- Version: 0.4.85
 - Changelog: CHANGELOG.md
 - **ALWAYS bump the version on every change (never forget).** Increment `__version__` in
   `irrigation/__init__.py` (patch `+1`, e.g. `0.3.44` -> `0.3.45`), add a dated `## <version> - YYYY-MM-DD`

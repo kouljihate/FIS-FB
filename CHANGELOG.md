@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.85 - 2026-11-28
+
+### Added
+- Laboratory-report collection for Analyses, `project.analyses[]`: one document
+  per report with the client and parcel header, one block of values per sampling
+  depth (acido-basic status, major elements, salinity, humus, texture, dissolved
+  salts, trace elements as printed by Agrilabo), the laboratory interpretation
+  and its fertilisation plan
+- Lab Reports sub-tab under Analyses at `/analyses/<id>/lab`, with the entry form
+  and a card per report laid out depth by depth; the Azguar project carries the
+  Agrilabo report of 24/10/2024 (S1970-24 / S1971-24)
+
 ## 0.4.84 - 2026-11-28
 
 ### Added

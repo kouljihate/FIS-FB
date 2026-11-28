@@ -15,16 +15,17 @@ from __future__ import annotations
 
 import datetime
 
-from flask import Blueprint, redirect, render_template, url_for
-from flask_login import login_required
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
 
 from irrigation.access import require_project
+from irrigation.analyses import lab as lab_data
 from irrigation.analyses import scoring
 from irrigation.followup.routes import _plants, _records, _water_points, _zones
 
 analyses_bp = Blueprint('analyses', __name__, url_prefix='/analyses')
 
-SECTIONS = ('water', 'soil', 'synthes')
+SECTIONS = ('water', 'soil', 'synthes', 'lab')
 
 #: Worst first: the badge of a reading is the worst finding it carries.
 _LEVEL_ORDER = {'secondary': 0, 'success': 1, 'warning': 2, 'danger': 3}
@@ -442,6 +443,18 @@ def _section_view(project_id, section):
     if section not in SECTIONS:
         section = 'water'
 
+    if section == 'lab':
+        return render_template(
+            'analyses/lab.html',
+            project=project,
+            section=section,
+            reports=[lab_data.decorate(report)
+                     for report in lab_data.records(project)],
+            groups=lab_data.GROUPS,
+            depths=lab_data.DEPTHS,
+            today=datetime.date.today().isoformat(),
+        )
+
     records = _records(project)
 
     water_rows, water_history, water_total = [], [], 0
@@ -513,3 +526,60 @@ def soil(project_id):
 @login_required
 def synthes(project_id):
     return _section_view(project_id, 'synthes')
+
+
+# ---------------------------------------------------------------------------
+# 4. Lab: the laboratory reports of the project, as delivered
+# ---------------------------------------------------------------------------
+@analyses_bp.route('/<int:project_id>/lab-report')
+@analyses_bp.route('/<int:project_id>/lab_reports')
+@analyses_bp.route('/<int:project_id>/lab-reports')
+@analyses_bp.route('/<int:project_id>/lab')
+@login_required
+def lab(project_id):
+    return _section_view(project_id, 'lab')
+
+
+@analyses_bp.route('/<int:project_id>/lab/add', methods=['POST'])
+@login_required
+def lab_add(project_id):
+    project = require_project(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    reports = lab_data.records(project)
+    created_by = str(getattr(current_user, 'full_name', '') or '')
+    report = lab_data.build_report(request.form, lab_data.next_id(reports),
+                                   created_by=created_by)
+    if report is None:
+        flash('Enter at least one value of the analysis / '
+              'أدخل قيمة واحدة على الأقل من التحليل', 'warning')
+        return redirect(url_for('analyses.lab', project_id=project_id))
+
+    reports.append(report)
+    lab_data.save(project_id, project, reports)
+    flash('Laboratory report saved / تم حفظ تقرير المخبر', 'success')
+    return redirect(url_for('analyses.lab', project_id=project_id))
+
+
+@analyses_bp.route('/<int:project_id>/lab/remove', methods=['POST'])
+@login_required
+def lab_remove(project_id):
+    project = require_project(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    try:
+        record_id = int((request.form.get('record_id') or '').strip())
+    except ValueError:
+        record_id = None
+
+    reports = lab_data.records(project)
+    kept = [report for report in reports if report.get('id') != record_id]
+    if len(kept) == len(reports):
+        flash('Report not found / التقرير غير موجود', 'warning')
+        return redirect(url_for('analyses.lab', project_id=project_id))
+
+    lab_data.save(project_id, project, kept)
+    flash('Laboratory report removed / تمت إزالة تقرير المخبر', 'success')
+    return redirect(url_for('analyses.lab', project_id=project_id))
