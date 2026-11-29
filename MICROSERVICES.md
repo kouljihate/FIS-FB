@@ -1,6 +1,7 @@
 # FIS microservices architecture
 
-Status: **phase 0 (containers) and phase 1 (event messaging + audit service) are in place**.
+Status: **phase 0 (containers), phase 1 (event messaging + audit service) and the
+security phase (nginx TLS terminator) are in place**.
 The application still runs as one Flask monolith; it now ships as a container
 image, publishes domain events to RabbitMQ, and one consumer already runs as a
 separate process. This document is the map for the extraction that follows.
@@ -59,12 +60,19 @@ Two structural facts dominate every design decision:
                     └────────────────┘
 ```
 
-Brought up by `docker-compose.yml` (`mongo`, `rabbitmq`, `web`, `worker`).
-Both app processes use the same image; only the command differs.
+Brought up by `docker-compose.yml` (`nginx`, `mongo`, `rabbitmq`, `web`,
+`worker`). Both app processes use the same image; only the command differs.
+
+`nginx` is the entry point and the only service published to the network: it
+terminates TLS on 443, redirects 80 and proxies to `web:8000`. The gunicorn
+port is published on loopback only, so the diagram's browser arrow reaches
+`web` through it. A `certbot` service (profile `certs`) issues and renews
+Let's Encrypt certificates into `docker/nginx/certs/`.
 
 | Container | Command | Ports | Health probe |
 |---|---|---|---|
-| `web` | `gunicorn --config docker/gunicorn.conf.py wsgi:app` | 8000 | `GET /readyz` |
+| `nginx` | image entrypoint + `nginx -g 'daemon off;'` | 80, 443 | `GET https://127.0.0.1/healthz` |
+| `web` | `gunicorn --config docker/gunicorn.conf.py wsgi:app` | 8000 (loopback) | `GET /readyz` |
 | `worker` | `python -m irrigation.events.worker` | – | `python -m irrigation.events.worker --check` |
 | `mongo` | `mongod` | – | `mongosh ping` |
 | `rabbitmq` | broker + management UI | 5672, 15672 | `rabbitmq-diagnostics ping` |
@@ -72,7 +80,7 @@ Both app processes use the same image; only the command differs.
 ```bash
 cp .env.example .env          # set SECRET_KEY (mandatory with >1 worker)
 docker compose up -d --build
-curl -s localhost:8000/readyz | jq
+curl -sk https://localhost/readyz | jq
 ```
 
 Without Docker the app is unchanged: `python app.py`, no broker needed
@@ -192,6 +200,16 @@ win), 4 and 5 need the data-model split, 2 last (it changes every login path).
       independently deployable services consuming `#`.
 - [ ] **Phase 5 — identity + gateway.** Sessions in a shared store (Redis),
       `identity` service, gateway routing, per-service CI images and metrics.
+- [x] **Phase 6 — security / HTTPS.** `nginx` terminates TLS on 443
+      (TLS 1.2/1.3, HSTS, `X-Content-Type-Options`, `X-Frame-Options`,
+      `Referrer-Policy`, `server_tokens off`), answers the ACME challenge on
+      port 80 and redirects everything else to https, and proxies to
+      `web:8000` with `X-Forwarded-Proto/Host/For`. The app runs Werkzeug
+      `ProxyFix` (`TRUSTED_PROXY_HOPS=1`) and pins the session cookie to HTTPS.
+      Certificates: self-signed on first start, Let's Encrypt through the
+      `certbot` compose profile, or user files in `docker/nginx/certs/`.
+      Landed ahead of phases 2-5 on purpose: it needs no data-model or
+      service change.
 
 ---
 

@@ -15,4 +15,6 @@ zip/
 .pytest_cache/
 FIS - 0.*/
 .cloud-attachments/
+# TLS material: private keys, self-signed certificates, Let's Encrypt state.
+docker/nginx/certs/
 

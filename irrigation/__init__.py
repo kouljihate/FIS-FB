@@ -5,7 +5,7 @@ from pymongo import MongoClient
 from irrigation.extensions import mongo, login_manager
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.4.88'
+__version__ = '0.4.89'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -96,6 +96,15 @@ def database_ready():
 def create_app():
     app = Flask(__name__, instance_relative_config=False)
     app.config.from_object('config.Config')
+
+    # Behind nginx (TRUSTED_PROXY_HOPS=1): honour X-Forwarded-Proto/Host/For so
+    # redirects, url_for() and request.remote_addr see the client's https URL
+    # instead of the internal http one.
+    proxy_hops = int(app.config.get('TRUSTED_PROXY_HOPS') or 0)
+    if proxy_hops > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_hops, x_proto=proxy_hops,
+                                x_host=proxy_hops, x_port=proxy_hops)
 
     os.makedirs(app.config.get('UPLOAD_FOLDER', 'uploads'), exist_ok=True)
 

@@ -1,13 +1,19 @@
-# FIS in Docker: web app + audit/event worker + MongoDB + RabbitMQ.
+# FIS in Docker: nginx TLS terminator + web app + audit/event worker + MongoDB
+# + RabbitMQ.
 #
 #   cp .env.example .env      # then edit SECRET_KEY (and SMTP/WhatsApp keys if used)
 #   docker compose up -d --build
-#   open http://localhost:8000           (app)
+#   open https://localhost               (app, through nginx)
+#   open http://localhost:8000           (gunicorn directly, loopback only)
 #   open http://localhost:15673          (RabbitMQ management, user fis / fis)
 #
 # MongoDB runs in its own container with its data in the mongo-data volume; set
-# MONGO_URI in .env to point at an external/cloud cluster instead.  Only the web
-# port and the RabbitMQ ports are published.
+# MONGO_URI in .env to point at an external/cloud cluster instead.  Published:
+# nginx (80/443), the web port on loopback for debugging, and RabbitMQ.
+#
+# HTTPS: nginx generates a self-signed certificate on first start.  For a real
+# one use the `certbot` service (docker compose --profile certs run --rm certbot)
+# or drop fullchain.pem/privkey.pem into docker/nginx/certs/ and restart nginx.
 name: fis
 
 x-app-environment: &app-environment
@@ -20,7 +26,10 @@ x-app-environment: &app-environment
   # A fixed key is mandatory with more than one worker: sessions signed by one
   # process would be rejected by the next.  Change the default in production.
   SECRET_KEY: ${SECRET_KEY:-dev-insecure-change-me}
-  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
+  # One reverse proxy (nginx) terminates TLS and forwards X-Forwarded-*.
+  # 0 turns ProxyFix off, e.g. for `python app.py` on plain http.
+  TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
   # --- domain events ---
   EVENTS_ENABLED: ${EVENTS_ENABLED:-1}
   EVENTS_EXCHANGE: ${EVENTS_EXCHANGE:-fis.events}
@@ -86,7 +95,8 @@ services:
       rabbitmq:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-8000}:8000"
+      # Loopback only: the public entry point is the nginx service.
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
     volumes:
       - uploads:/app/uploads
       - app-logs:/app/logs
@@ -96,6 +106,52 @@ services:
       timeout: 5s
       retries: 5
       start_period: 25s
+
+  # TLS terminator: the only service published to the network.  It redirects
+  # http to https, serves the ACME challenge and proxies to web:8000.
+  nginx:
+    build:
+      context: ./docker/nginx
+    image: fis-nginx:local
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      TLS_CERT: ${TLS_CERT:-/etc/nginx/certs/fullchain.pem}
+      TLS_KEY: ${TLS_KEY:-/etc/nginx/certs/privkey.pem}
+      SELF_SIGNED_DAYS: ${SELF_SIGNED_DAYS:-365}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/nginx/certs:/etc/nginx/certs
+      - certbot-webroot:/var/www/certbot
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # Let's Encrypt, on demand:
+  #   SERVER_NAME=irrigation.example.com ACME_EMAIL=you@example.com \
+  #     docker compose --profile certs run --rm certbot
+  # then restart nginx (the certificate is written to docker/nginx/certs/live/
+  # and TLS_CERT/TLS_KEY in .env point at it).
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["certs"]
+    restart: "no"
+    environment:
+      DOMAIN: ${SERVER_NAME:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      STAGING: ${ACME_STAGING:-0}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        certbot certonly --webroot --webroot-path=/var/www/certbot
+        --non-interactive --agree-tos --no-eff-email
+        --email "$$ACME_EMAIL" --cert-name "$$DOMAIN" --domains "$$DOMAIN"
+        $$([ "$$STAGING" = "1" ] && echo --staging)
+    volumes:
+      - ./docker/nginx/certs:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
 
   # First extracted service: it owns the audit log and is the template for the
   # next consumers (notifications, reports).  Same image, different command.
@@ -127,3 +183,4 @@ volumes:
   rabbitmq-data:
   uploads:
   app-logs:
+  certbot-webroot:

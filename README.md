@@ -1,6 +1,6 @@
 # FIS (Farming Irrigation System)
 
-Version: **0.4.88**
+Version: **0.4.89**
 
 FIS is a Flask irrigation-planning application for organizing farm projects, field geometry, irrigation networks, trees, and engineering validation.
 
@@ -91,7 +91,25 @@ copy .env.example .env      # set SECRET_KEY (required with more than one worker
 docker compose up -d --build
 ```
 
-The app is then on <http://localhost:8000>, the RabbitMQ management UI on <http://localhost:15672>. Operational probes: `/healthz` (liveness) and `/readyz` (MongoDB, plus the broker state). Every write path publishes a domain event to the `fis.events` topic exchange; the `worker` service consumes them into the append-only `event_log` collection, readable by an admin at `/ops/events`.
+The app is then on <https://localhost> (nginx, self-signed certificate on first start) and the RabbitMQ management UI on <http://localhost:15672>. The gunicorn port stays published on loopback only (`http://localhost:8000`) for debugging. Operational probes: `/healthz` (liveness) and `/readyz` (MongoDB, plus the broker state); both also answer over https. Every write path publishes a domain event to the `fis.events` topic exchange; the `worker` service consumes them into the append-only `event_log` collection, readable by an admin at `/ops/events`.
+
+### HTTPS
+
+`nginx` is the only service exposed to the network. It terminates TLS on 443 (TLS 1.2/1.3, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), answers `/.well-known/acme-challenge/`, redirects every other request from port 80 to https, and proxies to the app with `X-Forwarded-Proto/Host/For`. The app trusts exactly one proxy hop (`TRUSTED_PROXY_HOPS=1`, Werkzeug `ProxyFix`), so `url_for()` and redirects stay https, and the session cookie is HTTPS-only (`SESSION_COOKIE_SECURE=1`).
+
+With no certificate in `docker/nginx/certs/` the container generates a self-signed one for `SERVER_NAME` (default `localhost`, valid `SELF_SIGNED_DAYS`, 365) so the stack works immediately - browsers warn until a trusted certificate is installed. Two ways to install one:
+
+- **Let's Encrypt.** Point `SERVER_NAME` at the public host name, open ports 80 and 443 to it, then:
+
+  ```powershell
+  $env:SERVER_NAME="irrigation.example.com"; $env:ACME_EMAIL="you@example.com"
+  docker compose --profile certs run --rm certbot
+  ```
+
+  The certificate lands in `docker/nginx/certs/live/<SERVER_NAME>/`; set `TLS_CERT=/etc/nginx/certs/live/<SERVER_NAME>/fullchain.pem` and `TLS_KEY=/etc/nginx/certs/live/<SERVER_NAME>/privkey.pem` in `.env`, `docker compose up -d nginx`, and repeat the `certbot` command (plus `docker compose exec nginx nginx -s reload`) to renew. Use `ACME_STAGING=1` while testing: the staging CA has generous rate limits but untrusted certificates.
+- **Your own certificate.** Drop `fullchain.pem` and `privkey.pem` into `docker/nginx/certs/` (the default paths) and `docker compose restart nginx`.
+
+Set `HTTP_PORT`/`HTTPS_PORT` when 80/443 are already taken on the host; `SESSION_COOKIE_SECURE=0` is only needed to sign in over plain `http://localhost:8000` while debugging.
 
 MongoDB runs in its own `mongo` container and keeps its data in the `mongo-data` volume; `web` and `worker` wait for it to be healthy before starting. Set `MONGO_URI` in `.env` to use an external cluster (e.g. `mongodb+srv://...`) instead - both processes then use that and the container stays idle. `WEB_PORT`, `RABBITMQ_PORT` and `RABBITMQ_MANAGEMENT_PORT` move the published ports when the defaults are taken.
 

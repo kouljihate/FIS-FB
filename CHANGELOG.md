@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.89 - 2026-11-29
+
+### Added
+- security phase: an `nginx` TLS terminator is now the only service exposed
+  (443 with TLS 1.2/1.3, HSTS and security headers, port 80 redirects and
+  answers the ACME challenge, proxy headers for the app); certificates are
+  self-signed on first start, or Let's Encrypt through the `certbot` compose
+  profile, or user files dropped in `docker/nginx/certs/`
+- `TRUSTED_PROXY_HOPS` (Werkzeug `ProxyFix`), so the app sees the client's
+  https scheme and host behind the proxy
+
+### Changed
+- the session cookie is HTTPS-only by default (`SESSION_COOKIE_SECURE=1`) and
+  the gunicorn port is published on loopback only
+
 ## 0.4.88 - 2026-11-29
 
 ### Changed

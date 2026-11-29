@@ -64,3 +64,8 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = os.environ.get('SESSION_COOKIE_SAMESITE') or 'Lax'
     SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', '0') == '1'
+    # Number of trusted reverse proxies in front of the app (nginx = 1).  With
+    # 0 the X-Forwarded-* headers are ignored, which is what a direct
+    # `python app.py` install needs.  Behind nginx this makes request.is_secure
+    # true and url_for() produce https links.
+    TRUSTED_PROXY_HOPS = int(os.environ.get('TRUSTED_PROXY_HOPS') or 0)
