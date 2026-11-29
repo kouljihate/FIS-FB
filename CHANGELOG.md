@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.92 - 2026-11-29
+
+### Added
+- audit trail in the application log: every sign-in attempt (with the account,
+  the claimed user name, the client IP and user agent, and why it failed), every
+  sign-out, password reset request and password change, every refused request
+  (CSRF, rate limit, role rule) and every page a signed-in user opens is written
+  as one JSON line prefixed with `auth.event` / `access.event`; passwords and
+  tokens are never written
+- `AUDIT_REQUESTS=0` turns off the page-access lines, keeping only the security
+  events
+
+### Changed
+- the gunicorn access log now prints the client address from
+  `X-Forwarded-For` and the request time, so the proxy does not hide who called
+- a POST refused for a missing or stale CSRF token now shows a bilingual 400
+  page instead of the framework's plain error text
+
 ## 0.4.91 - 2026-11-29
 
 ### Added

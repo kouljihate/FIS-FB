@@ -29,5 +29,10 @@ max_requests_jitter = 200
 
 accesslog = "-"
 errorlog = "-"
+# One line per request.  Behind nginx `%(h)s` is the nginx container, so the
+# client address is repeated from the X-Forwarded-For header the proxy sets
+# (`xff`); `rt` is the time the request took, in seconds.
+access_log_format = ('%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" '
+                     'xff="%({x-forwarded-for}i)s" rt=%(L)s')
 loglevel = os.environ.get("GUNICORN_LOGLEVEL", "info")
 forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "*")

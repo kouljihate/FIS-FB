@@ -19,6 +19,7 @@ from flask import flash, redirect, request, url_for
 from flask_login import current_user
 
 from irrigation.extensions import mongo
+from irrigation.utils.audit import log_auth
 
 ROLE_ADMIN = "Admin"
 ROLE_PROJECT_ADMIN = "Project Admin"
@@ -82,9 +83,11 @@ def enforce_owner_scope():
     if owner_can_reach(request.endpoint):
         return None
 
+    project_id = (request.view_args or {}).get('project_id')
+    log_auth('access_denied', 'blocked', user=current_user, reason='owner_scope',
+             endpoint=request.endpoint, project_id=project_id)
     flash('This section is not available for a Project Owner / '
           'هذا القسم غير متاح لمالك المشروع', 'warning')
-    project_id = (request.view_args or {}).get('project_id')
     if project_id:
         return redirect(url_for('overview.index', project_id=project_id))
     return redirect(url_for('project.index'))
@@ -155,6 +158,8 @@ def editor_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not current_user.is_authenticated or not can_edit_projects():
+            log_auth('access_denied', 'blocked', user=current_user,
+                     reason='editor_required', endpoint=request.endpoint)
             flash('A Project Owner cannot create, edit or remove a project / '
                   'لا يمكن لمالك المشروع إنشاء أو تعديل أو حذف مشروع', 'danger')
             return redirect(url_for('project.index'))
@@ -167,6 +172,8 @@ def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not current_user.is_authenticated or not is_admin():
+            log_auth('access_denied', 'blocked', user=current_user,
+                     reason='admin_required', endpoint=request.endpoint)
             flash("Admins only / للمسؤولين فقط", "danger")
             return redirect(url_for("project.index"))
         return view(*args, **kwargs)

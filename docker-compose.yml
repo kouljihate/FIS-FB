@@ -35,6 +35,8 @@ x-app-environment: &app-environment
   WTF_CSRF_ENABLED: ${WTF_CSRF_ENABLED:-1}
   LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-30 per minute}
   FORGOT_PASSWORD_RATE_LIMIT: ${FORGOT_PASSWORD_RATE_LIMIT:-10 per minute}
+  # 0 = audit only security events, not one line per page view.
+  AUDIT_REQUESTS: ${AUDIT_REQUESTS:-1}
   # --- domain events ---
   EVENTS_ENABLED: ${EVENTS_ENABLED:-1}
   EVENTS_EXCHANGE: ${EVENTS_EXCHANGE:-fis.events}

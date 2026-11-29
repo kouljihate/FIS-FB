@@ -12,6 +12,7 @@ from irrigation.access import (ROLES, ROLE_ADMIN, ROLE_PROJECT_ADMIN,
 from irrigation.auth.user import User
 from irrigation.extensions import mongo, limiter
 from irrigation.models import get_next_id
+from irrigation.utils.audit import log_auth
 from irrigation.utils.mailer import send_email
 from irrigation.utils.whatsapp import send_whatsapp
 
@@ -264,6 +265,8 @@ def login():
         })
         if user_doc:
             if not user_doc.get('is_active', True):
+                log_auth('login', 'failure', user=user_doc, username=login_name,
+                         reason='account_disabled')
                 flash('Account disabled / الحساب معطل', 'danger')
                 return redirect(url_for('auth.login'))
 
@@ -277,6 +280,8 @@ def login():
                                     'temp_password_created_at': ''}})
                     user_doc['must_change_password'] = False
                 login_user(User(user_doc))
+                log_auth('login', 'success', user=user_doc, username=login_name,
+                         auth_method='password')
                 flash('Welcome back / مرحبا بعودتك', 'success')
                 return redirect(url_for('project.index'))
 
@@ -293,10 +298,16 @@ def login():
                 user_doc.pop('temp_password_hash', None)
                 user_doc['must_change_password'] = True
                 login_user(User(user_doc))
+                log_auth('login', 'success', user=user_doc, username=login_name,
+                         auth_method='temporary_password')
                 flash('Temporary password accepted — choose a new password / '
                       'تم قبول كلمة المرور المؤقتة — اختر كلمة مرور جديدة', 'info')
                 return redirect(url_for('auth.set_password'))
 
+        # Either the name matches no account or the password is wrong; the
+        # answer to the user is the same, the log tells the two apart.
+        log_auth('login', 'failure', user=user_doc, username=login_name,
+                 reason='bad_password' if user_doc else 'unknown_user')
         flash('Invalid credentials / بيانات اعتماد غير صالحة', 'danger')
         return redirect(url_for('auth.login'))
 
@@ -316,18 +327,22 @@ def forgot_password():
     """
     email = request.form.get('email', '').strip().lower()
     if not email:
+        log_auth('password_reset', 'failure', username=email, reason='missing_identifier')
         flash('Enter your e-mail address / أدخل بريدك الإلكتروني', 'warning')
         return redirect(url_for('auth.login', tab='forgot'))
 
     user_doc = mongo.db.users.find_one({'email': email})
     if not user_doc:
         # Neither confirm nor deny that the address has an account.
+        log_auth('password_reset', 'failure', username=email, reason='unknown_account')
         flash('If this address has an account, a temporary password has been '
               'sent to it / إذا كان لهذا البريد حساب، فقد أُرسلت إليه كلمة مرور مؤقتة',
               'info')
         return redirect(url_for('auth.login', tab='forgot'))
 
     if not user_doc.get('is_active', True):
+        log_auth('password_reset', 'failure', user=user_doc, username=email,
+                 reason='account_disabled')
         flash('This account is disabled. Contact the administrator / '
               'هذا الحساب معطل. اتصل بالمسؤول', 'warning')
         return redirect(url_for('auth.login', tab='forgot'))
@@ -338,6 +353,8 @@ def forgot_password():
             {'$set': {'is_active': False},
              '$unset': {'temp_password_hash': '', 'temp_password_created_at': '',
                         'must_change_password': ''}})
+        log_auth('password_reset', 'blocked', user=user_doc, username=email,
+                 reason='unused_temporary_password', account_disabled=True)
         flash('A temporary password was already issued and not used, so the '
               'account is now Disabled. Contact the administrator / '
               'سبق إرسال كلمة مرور مؤقتة ولم تُستعمل، لذا تم تعطيل الحساب. '
@@ -364,6 +381,12 @@ def forgot_password():
         delivered.append('email')
     if whatsapp_status == 'sent':
         delivered.append('whatsapp')
+
+    # The temporary password itself is never logged, only that one was issued
+    # and how it went out.
+    log_auth('password_reset', 'success', user=user_doc, username=email,
+             channels=delivered or ['log'],
+             whatsapp=bool(user_doc.get('phone')))
 
     if delivered:
         labels_en = {'email': 'e-mail', 'whatsapp': 'WhatsApp'}
@@ -397,9 +420,13 @@ def set_password():
         password = request.form.get('password', '')
         confirm = request.form.get('confirm_password', '')
         if len(password) < 8:
+            log_auth('password_set', 'failure', user=current_user,
+                     reason='too_short')
             flash('The new password must be at least 8 characters / '
                   'كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل', 'danger')
         elif password != confirm:
+            log_auth('password_set', 'failure', user=current_user,
+                     reason='mismatch')
             flash('The two passwords do not match / كلمتا المرور غير متطابقتين',
                   'danger')
         else:
@@ -409,6 +436,7 @@ def set_password():
                           'must_change_password': False},
                  '$unset': {'temp_password_hash': '',
                             'temp_password_created_at': ''}})
+            log_auth('password_set', 'success', user=current_user)
             flash('New password saved / تم حفظ كلمة المرور الجديدة', 'success')
             return redirect(url_for('project.index'))
 
@@ -418,6 +446,7 @@ def set_password():
 @auth_bp.route('/logout')
 @login_required
 def logout():
+    log_auth('logout', 'success', user=current_user)
     logout_user()
     flash('Logged out / تم تسجيل الخروج', 'info')
     return redirect(url_for('auth.login'))

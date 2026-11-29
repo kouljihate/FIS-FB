@@ -1,11 +1,13 @@
 import os
 import time
 from flask import Flask, current_app, g, render_template, request
+from flask_wtf.csrf import CSRFError
 from pymongo import MongoClient
 from irrigation.extensions import mongo, login_manager, csrf, limiter
+from irrigation.utils.audit import log_access, log_auth
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.4.91'
+__version__ = '0.4.92'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -232,6 +234,21 @@ def create_app():
     from irrigation.access import enforce_owner_scope
     app.before_request(enforce_owner_scope)
 
+    # Audit trail: sign-in attempts, sign-outs, password changes and refused
+    # requests write one JSON line each (see irrigation/utils/audit.py), and a
+    # signed-in page view is recorded too, so a published install can tell who
+    # opened which page and from where.
+    @app.before_request
+    def audit_page_access():
+        from flask_login import current_user
+
+        if request.endpoint in (None, 'static'):
+            return None
+        if not current_user.is_authenticated:
+            return None
+        log_access(request.endpoint)
+        return None
+
     # Error handlers
     repo = repo_name()
 
@@ -269,11 +286,22 @@ def create_app():
         g.ui_registry_key = 'error:500'
         return render_template('errors/500.html'), 500
 
+    @app.errorhandler(CSRFError)
+    def csrf_rejected(error):
+        # A POST arrived without a token (or with a stale one): either a form
+        # from another site or a tab left open too long.  Both are worth a log
+        # line, including the address it came from.
+        log_auth('csrf_rejected', 'blocked', reason=getattr(error, 'description', ''))
+        g.ui_registry_key = 'error:400'
+        return render_template('errors/400.html'), 400
+
     @app.errorhandler(429)
     def too_many_requests(e):
         # Rate limit hit on /login or /forgot-password: send the user back to
         # the login page with a flash instead of a bare 429 page.
         from flask import flash, redirect, url_for
+        log_auth('rate_limited', 'blocked', reason=getattr(e, 'description', ''),
+                 endpoint=request.endpoint)
         flash('Too many attempts, please try again later / '
               'محاولات كثيرة، يرجى المحاولة لاحقاً', 'danger')
         try:

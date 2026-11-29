@@ -1,6 +1,6 @@
 # FIS (Farming Irrigation System)
 
-Version: **0.4.91**
+Version: **0.4.92**
 
 FIS is a Flask irrigation-planning application for organizing farm projects, field geometry, irrigation networks, trees, and engineering validation.
 
@@ -116,6 +116,21 @@ Set `HTTP_PORT`/`HTTPS_PORT` when 80/443 are already taken on the host; `SESSION
 Every state-changing route (POST, PUT, PATCH, DELETE) requires a CSRF token (Flask-WTF `CSRFProtect`), so a form posted from another site is refused with `400`. Each page renders the token in `<meta name="csrf-token">`; a small script in `base.html` copies it into every form as a hidden `csrf_token` field and sends it as `X-CSRFToken` on `fetch`/`XMLHttpRequest` calls, which covers the forms and map actions the page builds in JavaScript. Set `WTF_CSRF_ENABLED=0` only for a script that authenticates through the API.
 
 `/login` accepts 30 attempts per minute and `/forgot-password` 10 per minute, per client IP (Flask-Limiter). The counters live in MongoDB, so the limit holds across the four gunicorn workers; a database hiccup does not lock users out. A refused attempt is redirected to the login page with a "Too many attempts" message instead of a bare `429`.
+
+### Audit trail
+
+Every security event writes one JSON line to the application log (`/app/logs/irrigation.log`, in the `app-logs` volume, and on the container output):
+
+```
+2026-11-29 09:12:04,713 INFO [irrigation] auth.event {"ts": "2026-11-29T09:12:04+00:00", "event": "login", "outcome": "success", "user_id": 3, "account": "koul", "role": "Admin", "username": "koul", "ip": "203.0.113.24", "forwarded_for": "203.0.113.24", "method": "POST", "path": "/login", "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ...", "auth_method": "password"}
+2026-11-29 09:12:41,220 WARNING [irrigation] auth.event {"ts": "2026-11-29T09:12:41+00:00", "event": "login", "outcome": "failure", "reason": "bad_password", "user_id": 5, "account": "ssed", "role": "Project Admin", "username": "ssed", "ip": "198.51.100.7", "forwarded_for": "198.51.100.7", "method": "POST", "path": "/login", "ua": "curl/8.5.0"}
+```
+
+The events are `login` (success/failure with `reason`: `unknown_user`, `bad_password`, `account_disabled`, and `method`: `password` or `temporary_password`), `logout`, `password_reset` (with `channels`: `email`, `whatsapp` or `log`), `password_set`, `access_denied` (role rule, with the `endpoint` and `project_id`), `csrf_rejected` and `rate_limited`. Each line carries the client `ip` (the real address, unwrapped from nginx's `X-Forwarded-For`), the raw `forwarded_for` header, the user agent and the method and path.
+
+A signed-in page view writes an `access.event` line with the same identity and address fields, so the log answers "who opened what, from where"; set `AUDIT_REQUESTS=0` to keep only the security events. Passwords, temporary passwords, password hashes, session cookies and CSRF tokens are never written - the log records *which* account was attempted, not the secret that was sent.
+
+Read it live with `docker compose logs -f web | grep -E 'auth\.event|access\.event'`, from the file with `docker compose exec web grep auth.event /app/logs/irrigation.log`, or ship the volume to a log collector. The file rotates at 10 MB with five backups; the container output is additionally captured by Docker, so `docker compose logs` keeps a second copy until the containers are recreated.
 
 MongoDB runs in its own `mongo` container and keeps its data in the `mongo-data` volume; `web` and `worker` wait for it to be healthy before starting. Set `MONGO_URI` in `.env` to use an external cluster (e.g. `mongodb+srv://...`) instead - both processes then use that and the container stays idle. `WEB_PORT`, `RABBITMQ_PORT` and `RABBITMQ_MANAGEMENT_PORT` move the published ports when the defaults are taken.
 

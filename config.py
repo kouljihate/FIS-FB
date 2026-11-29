@@ -82,3 +82,8 @@ class Config:
     LOGIN_RATE_LIMIT = os.environ.get('LOGIN_RATE_LIMIT') or '30 per minute'
     FORGOT_PASSWORD_RATE_LIMIT = (os.environ.get('FORGOT_PASSWORD_RATE_LIMIT')
                                   or '10 per minute')
+
+    # Audit trail (irrigation/utils/audit.py): one JSON line per sign-in,
+    # sign-out, password change and refused request, plus one per page a
+    # signed-in user opens unless AUDIT_REQUESTS=0.
+    AUDIT_REQUESTS = os.environ.get('AUDIT_REQUESTS', '1') != '0'

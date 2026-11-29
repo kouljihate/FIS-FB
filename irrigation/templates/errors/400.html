@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}400 - Bad Request{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+    <h1 style="font-size: 5rem; color: #dc3545;">400</h1>
+    <h3 class="text-muted">Bad Request / طلب غير صالح</h3>
+    <p class="text-muted mb-1">
+        The form expired or came from another page. Reload the page and try again /
+        انتهت صلاحية النموذج أو جاء من صفحة أخرى. أعد تحميل الصفحة وحاول مرة أخرى
+    </p>
+    <a href="{{ url_for('project.index') }}" class="btn btn-primary mt-3">
+        <i class="bi bi-house"></i> Home / الرئيسية
+    </a>
+</div>
+{% endblock %}
