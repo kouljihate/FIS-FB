@@ -29,6 +29,7 @@ from flask import (Blueprint, current_app, flash, redirect, render_template,
 from flask_login import login_required
 
 from irrigation.access import require_project
+from irrigation.analyses import lab as lab_data
 from irrigation.extensions import mongo
 
 followup_bp = Blueprint('followup', __name__, url_prefix='/followup')
@@ -360,6 +361,40 @@ def _suggestions(project, records):
 
 
 # ---------------------------------------------------------------------------
+# Laboratory reports, shown with the soil analyses
+# ---------------------------------------------------------------------------
+#: The readings of a laboratory report given its own column, one row per depth.
+LAB_SOIL_COLUMNS = (
+    ('ph_water', 'pH eau'),
+    ('ec', 'EC (mmhos/cm)'),
+    ('om', 'OM (%)'),
+    ('p2o5', 'P2O5 (ppm)'),
+    ('k2o', 'K2O (ppm)'),
+)
+
+
+def _lab_rows(project):
+    """One row per sampling depth of every laboratory report of the project."""
+    rows = []
+    for report in lab_data.records(project):
+        for sample in report.get('samples') or []:
+            if not isinstance(sample, dict):
+                continue
+            values = sample.get('values') or {}
+            rows.append({
+                'id': report.get('id'),
+                'date': report.get('date') or '—',
+                'lab': report.get('lab') or '—',
+                'report_no': report.get('report_no') or '—',
+                'depth': lab_data.depth_label(sample.get('depth') or ''),
+                'lab_no': sample.get('lab_no') or '—',
+                'cells': [lab_data.fmt(values.get(key))
+                          for key, _label in LAB_SOIL_COLUMNS],
+            })
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Views
 # ---------------------------------------------------------------------------
 def _section_view(project_id, section):
@@ -386,6 +421,8 @@ def _section_view(project_id, section):
                              reverse=True),
         visits=visits,
         suggestions=suggestions,
+        lab_rows=_lab_rows(project),
+        lab_columns=[label for _key, label in LAB_SOIL_COLUMNS],
         yearly=sorted(records['yearly'],
                       key=lambda record: (record.get('date') or '',
                                           record.get('id') or 0)),

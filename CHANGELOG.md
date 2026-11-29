@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.86 - 2026-11-28
+
+### Added
+- the saved laboratory reports (page 14.3, Follow Up - Soil) now appear in their
+  own table: one row per sampling depth with the report date, laboratory, report
+  number, lab sample number and the readings of that depth (pH eau, EC, organic
+  matter, P2O5, K2O), with a link to the full Lab Reports page
+
 ## 0.4.85 - 2026-11-28
 
 ### Added

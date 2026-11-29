@@ -140,6 +140,65 @@
     </div>
 </div>
 
+{#- The saved laboratory reports, one row per sampling depth -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-file-earmark-medical"></i> Laboratory reports /
+            تقارير المخبر</strong>
+        <a class="btn btn-sm btn-outline-primary"
+           href="{{ url_for('analyses.lab', project_id=project.id) }}">
+            <i class="bi bi-box-arrow-up-right"></i> Open / فتح
+        </a>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Laboratory<br><span class="ar-text">المخبر</span></th>
+                        <th>Report no.<br><span class="ar-text">رقم التقرير</span></th>
+                        <th>Depth<br><span class="ar-text">العمق</span></th>
+                        <th>Lab no.<br><span class="ar-text">رقم العينة</span></th>
+                        {% for label in lab_columns %}
+                        <th class="text-center">{{ label }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in lab_rows %}
+                    <tr class="align-middle">
+                        <td>{{ row.id }}</td>
+                        <td class="latin-number">{{ row.date }}</td>
+                        <td>{{ row.lab }}</td>
+                        <td class="latin-number">{{ row.report_no }}</td>
+                        <td class="latin-number">{{ row.depth }}</td>
+                        <td class="latin-number">{{ row.lab_no }}</td>
+                        {% for cell in row.cells %}
+                        <td class="text-center latin-number">{{ cell }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="{{ 7 + lab_columns|length }}" class="text-center text-muted py-4">
+                            No laboratory report yet / لا يوجد تقرير مخبر بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="{{ 7 + lab_columns|length }}" class="text-center">
+                            Total laboratory reports / إجمالي تقارير المخبر: {{ lab_rows|map(attribute='id')|unique|list|length }}
+                        </th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
 {% elif section == 'water' %}
 {#- 2. Water analysis on every water point -#}
 <div class="card shadow-sm mb-3">
