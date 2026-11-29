@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}Irrigation Planner / مخطط الري{% endblock %}</title>
 
     <!-- Bootstrap Journal Theme -->
@@ -730,6 +731,72 @@
                 mutation.addedNodes.forEach(formatNumbersIn);
             });
         }).observe(document.body, { childList: true, characterData: true, subtree: true });
+    </script>
+    <!-- CSRF: inject the token into every form and into AJAX requests -->
+    <script>
+        (() => {
+            const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            function ensureField(form) {
+                if (!form || !(form instanceof HTMLFormElement)) return;
+                let field = form.querySelector('input[name="csrf_token"]');
+                if (!field) {
+                    field = document.createElement('input');
+                    field.type = 'hidden';
+                    field.name = 'csrf_token';
+                    form.appendChild(field);
+                }
+                field.value = token;
+            }
+            function injectAll() {
+                document.querySelectorAll('form').forEach(ensureField);
+            }
+            // Public helpers for code that builds a form in JavaScript and calls
+            // form.submit() (which fires no submit event).
+            window.fisCsrfToken = token;
+            window.fisCsrfField = ensureField;
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', injectAll);
+            } else {
+                injectAll();
+            }
+            // Forms built later are covered when they are submitted normally.
+            document.addEventListener('submit', (event) => {
+                const form = event.target;
+                if (form instanceof HTMLFormElement) ensureField(form);
+            }, true);
+
+            // Patch fetch to send the token as a header on unsafe methods.
+            const origFetch = window.fetch;
+            window.fetch = function (input, init) {
+                init = init || {};
+                const method = (init.method || (input && input.method) || 'GET').toUpperCase();
+                if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                    init.headers = init.headers || {};
+                    if (init.headers instanceof Headers) {
+                        if (!init.headers.has('X-CSRFToken')) init.headers.set('X-CSRFToken', token);
+                    } else if (Array.isArray(init.headers)) {
+                        if (!init.headers.some(h => String(h[0]).toLowerCase() === 'x-csrftoken')) init.headers.push(['X-CSRFToken', token]);
+                    } else {
+                        if (init.headers['X-CSRFToken'] === undefined && init.headers['x-csrftoken'] === undefined) init.headers['X-CSRFToken'] = token;
+                    }
+                }
+                return origFetch(input, init);
+            };
+
+            // Patch XMLHttpRequest.
+            const origOpen = XMLHttpRequest.prototype.open;
+            const origSend = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.open = function (method, url) {
+                this._csrfMethod = (method || 'GET').toUpperCase();
+                return origOpen.apply(this, arguments);
+            };
+            XMLHttpRequest.prototype.send = function () {
+                if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(this._csrfMethod)) {
+                    try { this.setRequestHeader('X-CSRFToken', token); } catch (e) {}
+                }
+                return origSend.apply(this, arguments);
+            };
+        })();
     </script>
 </body>
 </html>

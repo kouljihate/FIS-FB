@@ -64,8 +64,21 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = os.environ.get('SESSION_COOKIE_SAMESITE') or 'Lax'
     SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', '0') == '1'
+    # CSRF (Flask-WTF): enabled by default; the token travels in forms and in
+    # the X-CSRFToken header for AJAX POSTs.
+    WTF_CSRF_ENABLED = os.environ.get('WTF_CSRF_ENABLED', '1') != '0'
+    WTF_CSRF_TIME_LIMIT = int(os.environ.get('WTF_CSRF_TIME_LIMIT') or 3600)
     # Number of trusted reverse proxies in front of the app (nginx = 1).  With
     # 0 the X-Forwarded-* headers are ignored, which is what a direct
     # `python app.py` install needs.  Behind nginx this makes request.is_secure
     # true and url_for() produce https links.
     TRUSTED_PROXY_HOPS = int(os.environ.get('TRUSTED_PROXY_HOPS') or 0)
+
+    # Rate limiting (Flask-Limiter): counters live in MongoDB so every gunicorn
+    # worker sees the same window.  A database hiccup must not lock users out,
+    # so storage errors are swallowed instead of failing the request.
+    RATELIMIT_SWALLOW_ERRORS = True
+    RATELIMIT_STORAGE_OPTIONS = {'serverSelectionTimeoutMS': 1000}
+    LOGIN_RATE_LIMIT = os.environ.get('LOGIN_RATE_LIMIT') or '30 per minute'
+    FORGOT_PASSWORD_RATE_LIMIT = (os.environ.get('FORGOT_PASSWORD_RATE_LIMIT')
+                                  or '10 per minute')

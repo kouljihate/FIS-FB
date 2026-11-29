@@ -71,6 +71,10 @@ def project_of(dataset, username: str) -> dict:
 def post_from_page(ui, path: str, fields: dict) -> None:
     """Submit a plain POST form from the page, so the flash is readable."""
     try:
+        token = ui.page.evaluate("() => document.querySelector('meta[name=\"csrf-token\"]')?.content || ''");
+        data = dict(fields);
+        if token and 'csrf_token' not in data:
+            data['csrf_token'] = token
         ui.page.evaluate(
             """([action, data]) => {
                 const form = document.createElement('form');
@@ -86,7 +90,7 @@ def post_from_page(ui, path: str, fields: dict) -> None:
                 }
                 document.body.appendChild(form);
                 form.submit();
-            }""", [path, fields])
+            }""", [path, data])
     except Exception:
         # The submit tears the page down under the evaluator; that is expected.
         pass
@@ -491,11 +495,16 @@ def test_user_administration_is_admin_only(browser, dataset, request):
                 f'{account["username"]} reached the Users page: {ui.page.url}')
 
             # Creating an account is a POST on the same page.
+            page_resp = ui.page.request.get(f'{base}/')
+            import re
+            m = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', page_resp.text())
+            csrf = m.group(1) if m else ''
             response = ui.page.request.post(
                 f'{base}/users/create',
                 form={'full_name': 'Injected', 'username': 'pw_injected',
                       'email': 'pw_injected@example.test', 'password': 'Injected#2026',
-                      'profile': 'Project Owner', 'cin': 'X1', 'phone': ''},
+                      'profile': 'Project Owner', 'cin': 'X1', 'phone': '',
+                      'csrf_token': csrf},
                 max_redirects=0)
             assert response.status in (302, 303), (
                 f'POST /users/create answered HTTP {response.status} for {account["username"]}')

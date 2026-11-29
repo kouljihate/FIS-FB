@@ -1643,6 +1643,9 @@ function submitMapAction() {
     }
     if (def.parts) add('parts', mapActionPanel.querySelector('[data-role="parts"]').value);
     document.body.appendChild(form);
+    // A form built here is submitted with form.submit(), which fires no submit
+    // event, so the CSRF token has to be added explicitly.
+    if (window.fisCsrfField) window.fisCsrfField(form);
     form.submit();
 }
 

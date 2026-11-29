@@ -87,6 +87,8 @@
         if (diameter) addField('diameter', diameter);
         if (zone) addField('zone_id', zone);
         document.body.appendChild(form);
+        // form.submit() fires no submit event: add the CSRF token here.
+        if (window.fisCsrfField) window.fisCsrfField(form);
         form.submit();
     }
 

@@ -89,6 +89,10 @@ def server(settings):
         # like app.py, so the data it creates shows up in the installed app.
         'SECRET_KEY': 'playwright-test-secret',
         'PYTHONIOENCODING': 'utf-8',
+        # The suite signs in many times from 127.0.0.1 in a few minutes; the
+        # production login limit would trip on it.
+        'LOGIN_RATE_LIMIT': '1000 per minute',
+        'FORGOT_PASSWORD_RATE_LIMIT': '1000 per minute',
         # Never send a real message from a test run: an empty value wins over .env.
         'SMTP_HOST': '',
         'BLUETICKS_API_KEY': '',

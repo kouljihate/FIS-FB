@@ -182,10 +182,24 @@ def _bootstrap_admin(db) -> None:
     })
 
 
+def _csrf_token(session: requests.Session, base_url: str, path: str = '/login') -> str:
+    import re
+    response = session.get(base_url + path, timeout=60)
+    match = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', response.text)
+    if not match:
+        match = re.search(r'name="csrf_token"\s+value="([^"]+)"', response.text)
+    if not match:
+        match = re.search(r'value="([^"]+)"\s+name="csrf_token"', response.text)
+    assert match, f'no csrf_token found on {path}'
+    return match.group(1)
+
+
 def _session(base_url: str, username: str, password: str) -> requests.Session:
     session = requests.Session()
+    token = _csrf_token(session, base_url, '/login')
     response = session.post(base_url + '/login',
-                            data={'username': username, 'password': password},
+                            data={'username': username, 'password': password,
+                                  'csrf_token': token},
                             timeout=60)
     assert response.status_code == 200, f'login {username} -> HTTP {response.status_code}'
     assert 'Invalid credentials' not in response.text, f'login failed for {username}'
@@ -202,6 +216,7 @@ def _create_user(session, base_url, *, full_name, username, email, password,
         'cin': cin,
         'password': password,
         'profile': profile,
+        'csrf_token': _csrf_token(session, base_url, '/users'),
     }
     files = None
     if company:
@@ -235,6 +250,7 @@ def _create_project(session, base_url, *, name, admin_id, location, boundary,
         ('emitter_flow_lph', '2.0'),
         ('min_sector_area_m2', '5000'),
         ('max_sector_area_m2', '50000'),
+        ('csrf_token', _csrf_token(session, base_url, '/create')),
         # No owner_name/e-mail here on purpose: filled Owner fields now create
         # a brand-new Project Owner account and win over this dropdown, while
         # the suite wants to link the owner account it created itself.

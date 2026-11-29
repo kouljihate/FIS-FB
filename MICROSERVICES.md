@@ -226,6 +226,8 @@ Applied in this change:
 | No health endpoint | orchestrator cannot restart a sick container | `/healthz` (liveness), `/readyz` (Mongo gate, broker reported) |
 | Blocking work inside requests with no visibility | slow requests are invisible | event stream records `piping.generated` / `validation.completed` with counts |
 | Session cookie defaults | XSS/CSRF exposure | `HttpOnly`, `SameSite=Lax`, `Secure` toggle |
+| No CSRF token on POSTs | a third-party page could submit forms as a signed-in user | `CSRFProtect` on every unsafe route, token in the page `<meta>` and in each form/AJAX call |
+| Unlimited login attempts | password guessing | Flask-Limiter: `/login` 30/min, `/forgot-password` 10/min per IP, counters in MongoDB |
 
 Still open (need a decision before phase 3):
 

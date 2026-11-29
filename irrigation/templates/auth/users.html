@@ -119,9 +119,11 @@
                             {% endif %}
                         </td>
                         <td>
-                            <a href="" class="btn btn-sm btn-circle btn-outline-primary" title="Edit / تعديل">
+                            <button type="button" class="btn btn-sm btn-circle btn-outline-primary"
+                                    data-bs-toggle="modal" data-bs-target="#editUserModal{{ u.id }}"
+                                    title="Edit / تعديل" aria-label="Edit / تعديل">
                                 <i class="bi bi-pencil"></i>
-                            </a>
+                            </button>
                             {# current_user.id is a string, the row id an int. #}
                             {% if u.id != current_user.id|int %}
                             <form method="POST" action="{{ url_for('auth.delete_user', user_id=u.id) }}" class="d-inline">
@@ -141,6 +143,118 @@
         </div>
     </div>
 </div>
+
+{# One edit modal per row: the pencil in the Action column opens it. #}
+{% for u in users %}
+<div class="modal fade" id="editUserModal{{ u.id }}" tabindex="-1"
+     aria-labelledby="editUserTitle{{ u.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-green">
+            <form method="POST" action="{{ url_for('auth.edit_user', user_id=u.id) }}"
+                  enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editUserTitle{{ u.id }}">
+                        <i class="bi bi-pencil"></i> Edit User / تعديل المستخدم
+                        <span class="small text-muted fw-normal">· {{ u.username }}</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label" for="editUserFullName{{ u.id }}">Full Name / الاسم الكامل</label>
+                        <input type="text" name="full_name" id="editUserFullName{{ u.id }}"
+                               class="form-control" value="{{ u.full_name or '' }}">
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label" for="editUserUsername{{ u.id }}">Username / اسم المستخدم</label>
+                            <input type="text" name="username" id="editUserUsername{{ u.id }}"
+                                   class="form-control" value="{{ u.username }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="editUserEmail{{ u.id }}">E-mail / البريد</label>
+                            <input type="email" name="email" id="editUserEmail{{ u.id }}"
+                                   class="form-control" value="{{ u.email }}" required>
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-md-4">
+                            <label class="form-label" for="editUserPhone{{ u.id }}">Phone / الهاتف</label>
+                            <input type="text" name="phone" id="editUserPhone{{ u.id }}"
+                                   class="form-control" value="{{ u.phone or '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="editUserCin{{ u.id }}">CIN / البطاقة الوطنية</label>
+                            <input type="text" name="cin" id="editUserCin{{ u.id }}"
+                                   class="form-control" value="{{ u.cin or '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="editUserPassword{{ u.id }}">
+                                New password / كلمة مرور جديدة
+                            </label>
+                            <input type="password" name="password" id="editUserPassword{{ u.id }}"
+                                   class="form-control" autocomplete="new-password">
+                            <div class="form-text">Leave empty to keep the current one.</div>
+                        </div>
+                    </div>
+
+                    <div class="border rounded p-3 mt-3">
+                        <h6 class="mb-2">
+                            <i class="bi bi-building"></i> Company agreement / اتفاقية الشركة
+                            <span class="small text-muted fw-normal">(local admin only / للمسؤول المحلي)</span>
+                        </h6>
+                        <div class="mb-2">
+                            <label class="form-label" for="editUserCompanyName{{ u.id }}">Company / الشركة</label>
+                            <input type="text" name="company_name" id="editUserCompanyName{{ u.id }}"
+                                   class="form-control"
+                                   value="{{ (u.company or {}).get('name') or '' }}">
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label" for="editUserAgreementNumber{{ u.id }}">
+                                    Agreement No. / رقم الاتفاقية
+                                </label>
+                                <input type="text" name="agreement_number"
+                                       id="editUserAgreementNumber{{ u.id }}" class="form-control"
+                                       value="{{ (u.company or {}).get('agreement_number') or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="editUserAgreementDate{{ u.id }}">
+                                    Signed on / تاريخ التوقيع
+                                </label>
+                                <input type="date" name="agreement_date"
+                                       id="editUserAgreementDate{{ u.id }}" class="form-control"
+                                       value="{{ (u.company or {}).get('agreement_date') or '' }}">
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <label class="form-label" for="editUserAgreementFile{{ u.id }}">
+                                Signed document (PDF or image) / الوثيقة الموقعة
+                            </label>
+                            <input type="file" name="agreement_file" id="editUserAgreementFile{{ u.id }}"
+                                   class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                            {% if (u.company or {}).get('agreement_file') %}
+                            <div class="form-text">
+                                <a href="{{ url_for('auth.uploaded_file', filename=u.company.get('agreement_file')) }}"
+                                   target="_blank" rel="noopener">
+                                    <i class="bi bi-file-earmark-text"></i> Current document
+                                </a> · a new upload replaces it.
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel / إلغاء</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-circle"></i> Save / حفظ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
 
 <!-- New User Modal -->
 <div class="modal fade" id="newUserModal" tabindex="-1" aria-labelledby="newUserTitle" aria-hidden="true">

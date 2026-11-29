@@ -946,6 +946,8 @@ if (treeValidateBtn) {
 form.method = 'POST';
         form.action = '{{ url_for("trees.trees_validate", project_id=project.id) }}';
         document.body.appendChild(form);
+        // form.submit() fires no submit event: add the CSRF token here.
+        if (window.fisCsrfField) window.fisCsrfField(form);
         form.submit();
     });
 }

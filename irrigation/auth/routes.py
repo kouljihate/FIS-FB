@@ -10,7 +10,7 @@ from werkzeug.utils import secure_filename
 from irrigation.access import (ROLES, ROLE_ADMIN, ROLE_PROJECT_ADMIN,
                                ROLE_PROJECT_OWNER, admin_required)
 from irrigation.auth.user import User
-from irrigation.extensions import mongo
+from irrigation.extensions import mongo, limiter
 from irrigation.models import get_next_id
 from irrigation.utils.mailer import send_email
 from irrigation.utils.whatsapp import send_whatsapp
@@ -252,6 +252,8 @@ def create_user():
 
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
+@limiter.limit(lambda: current_app.config.get('LOGIN_RATE_LIMIT') or '30 per minute',
+               methods=['POST'])
 def login():
     if request.method == 'POST':
         login_name = request.form.get('username', '').strip()
@@ -303,6 +305,8 @@ def login():
 
 
 @auth_bp.route('/forgot-password', methods=['POST'])
+@limiter.limit(lambda: current_app.config.get('FORGOT_PASSWORD_RATE_LIMIT')
+               or '10 per minute')
 def forgot_password():
     """E-mail a one-time password, or disable the account when it was lost.
 
@@ -476,6 +480,99 @@ def users():
     for user_doc in user_list:
         user_doc['_id'] = str(user_doc['_id'])
     return render_template('auth/users.html', users=user_list, roles=ROLES)
+
+
+@auth_bp.route('/users/<int:user_id>/edit', methods=['POST'])
+@login_required
+@admin_required
+def edit_user(user_id):
+    """Save the Users page (1.0) edit modal.
+
+    Role and active state have their own controls in the row, so this form
+    covers the identity fields, an optional password reset and the company
+    agreement of a local admin.
+    """
+    target = mongo.db.users.find_one({'id': user_id})
+    if not target:
+        flash('User not found / المستخدم غير موجود', 'danger')
+        return redirect(url_for('auth.users'))
+
+    full_name = request.form.get('full_name', '').strip()
+    username = request.form.get('username', '').strip()
+    email = request.form.get('email', '').strip().lower()
+    phone = request.form.get('phone', '').strip()
+    cin = request.form.get('cin', '').strip()
+    password = request.form.get('password', '')
+
+    if not username or not email:
+        flash('Username and email are required / اسم المستخدم والبريد مطلوبان', 'danger')
+        return redirect(url_for('auth.users'))
+
+    duplicate_checks = [{'username': username}, {'email': email}]
+    if cin:
+        duplicate_checks.append({'cin': cin})
+    duplicates = mongo.db.users.find_one({
+        'id': {'$ne': user_id},
+        '$or': duplicate_checks,
+    })
+    if duplicates:
+        flash('Username, email or CIN already in use / اسم المستخدم أو البريد أو '
+              'البطاقة مستخدم', 'danger')
+        return redirect(url_for('auth.users'))
+
+    update = {
+        'full_name': full_name or username,
+        'username': username,
+        'email': email,
+        'phone': phone,
+        'cin': cin,
+    }
+
+    if password:
+        if len(password) < 8:
+            flash('The password must be at least 8 characters / كلمة المرور يجب '
+                  'أن تكون 8 أحرف على الأقل', 'danger')
+            return redirect(url_for('auth.users'))
+        update['password_hash'] = User.set_password(password)
+        update['must_change_password'] = False
+
+    # Company agreement: keep what is already saved, replace the fields the
+    # administrator filled in, and attach a newly uploaded document.
+    company = dict(target.get('company') or {})
+    company_name = request.form.get('company_name', '').strip()
+    agreement_number = request.form.get('agreement_number', '').strip()
+    agreement_date = request.form.get('agreement_date', '').strip()
+    if company_name:
+        company['name'] = company_name
+    if agreement_number:
+        company['agreement_number'] = agreement_number
+    if agreement_date:
+        try:
+            company['agreement_date'] = datetime.strptime(
+                agreement_date, '%Y-%m-%d').date().isoformat()
+        except (TypeError, ValueError):
+            flash('The agreement date is not a valid date / تاريخ التوقيع غير صالح',
+                  'danger')
+            return redirect(url_for('auth.users'))
+
+    document, error = _agreement_upload(request.files.get('agreement_file'), user_id)
+    if error:
+        flash(error, 'danger')
+        return redirect(url_for('auth.users'))
+    if document:
+        company['agreement_file'] = document
+
+    query = {'id': user_id}
+    mongo.db.users.update_one(query, {'$set': update})
+    if company:
+        mongo.db.users.update_one(query, {'$set': {'company': company}})
+    if password:
+        # A reset password replaces any temporary one still pending.
+        mongo.db.users.update_one(query, {'$unset': {'temp_password_hash': '',
+                                                    'temp_password_created_at': ''}})
+
+    flash('User updated / تم تحديث المستخدم', 'success')
+    return redirect(url_for('auth.users'))
 
 
 @auth_bp.route('/users/<int:user_id>/role', methods=['POST'])

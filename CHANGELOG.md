@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.91 - 2026-11-29
+
+### Added
+- CSRF protection (Flask-WTF `CSRFProtect`) covering every POST/PUT/PATCH/DELETE
+  route; tokens are injected into forms and sent as `X-CSRFToken` for AJAX
+- rate limiting (Flask-Limiter) on `/login` (30/min) and `/forgot-password`
+  (10/min) per client IP, with a 429 handler that redirects to the login page;
+  the limits are configurable with `LOGIN_RATE_LIMIT` and
+  `FORGOT_PASSWORD_RATE_LIMIT`
+
+## 0.4.90 - 2026-11-29
+
+### Fixed
+- page 1.0 (Users): the Edit button in the Action column pointed at an empty
+  link; it now opens a per-row modal form that saves the account through
+  `POST /users/<id>/edit` (identity fields, optional password reset, company
+  agreement and document)
+
 ## 0.4.89 - 2026-11-29
 
 ### Added

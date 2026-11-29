@@ -30,6 +30,11 @@ x-app-environment: &app-environment
   # One reverse proxy (nginx) terminates TLS and forwards X-Forwarded-*.
   # 0 turns ProxyFix off, e.g. for `python app.py` on plain http.
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+  # CSRF on every POST (0 turns it off) and the per-IP attempt limits on the
+  # two authentication forms.
+  WTF_CSRF_ENABLED: ${WTF_CSRF_ENABLED:-1}
+  LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-30 per minute}
+  FORGOT_PASSWORD_RATE_LIMIT: ${FORGOT_PASSWORD_RATE_LIMIT:-10 per minute}
   # --- domain events ---
   EVENTS_ENABLED: ${EVENTS_ENABLED:-1}
   EVENTS_EXCHANGE: ${EVENTS_EXCHANGE:-fis.events}

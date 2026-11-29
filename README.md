@@ -1,6 +1,6 @@
 # FIS (Farming Irrigation System)
 
-Version: **0.4.89**
+Version: **0.4.91**
 
 FIS is a Flask irrigation-planning application for organizing farm projects, field geometry, irrigation networks, trees, and engineering validation.
 
@@ -110,6 +110,12 @@ With no certificate in `docker/nginx/certs/` the container generates a self-sign
 - **Your own certificate.** Drop `fullchain.pem` and `privkey.pem` into `docker/nginx/certs/` (the default paths) and `docker compose restart nginx`.
 
 Set `HTTP_PORT`/`HTTPS_PORT` when 80/443 are already taken on the host; `SESSION_COOKIE_SECURE=0` is only needed to sign in over plain `http://localhost:8000` while debugging.
+
+### CSRF and rate limiting
+
+Every state-changing route (POST, PUT, PATCH, DELETE) requires a CSRF token (Flask-WTF `CSRFProtect`), so a form posted from another site is refused with `400`. Each page renders the token in `<meta name="csrf-token">`; a small script in `base.html` copies it into every form as a hidden `csrf_token` field and sends it as `X-CSRFToken` on `fetch`/`XMLHttpRequest` calls, which covers the forms and map actions the page builds in JavaScript. Set `WTF_CSRF_ENABLED=0` only for a script that authenticates through the API.
+
+`/login` accepts 30 attempts per minute and `/forgot-password` 10 per minute, per client IP (Flask-Limiter). The counters live in MongoDB, so the limit holds across the four gunicorn workers; a database hiccup does not lock users out. A refused attempt is redirected to the login page with a "Too many attempts" message instead of a bare `429`.
 
 MongoDB runs in its own `mongo` container and keeps its data in the `mongo-data` volume; `web` and `worker` wait for it to be healthy before starting. Set `MONGO_URI` in `.env` to use an external cluster (e.g. `mongodb+srv://...`) instead - both processes then use that and the container stays idle. `WEB_PORT`, `RABBITMQ_PORT` and `RABBITMQ_MANAGEMENT_PORT` move the published ports when the defaults are taken.
 

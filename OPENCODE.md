@@ -4,8 +4,8 @@
 Irrigation Planning System - A Flask-based web application for irrigation planning and management.
 
 ## Current Version
-- **Version**: 0.4.89
-- **Last Updated**: 2026-11-28
+- **Version**: 0.4.91
+- **Last Updated**: 2026-11-29
 
 ## Architecture Overview
 
@@ -127,8 +127,10 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 ### Framework
 - **Flask**: Python web framework
 - **Flask-Login**: Authentication management
-- **Flask-WTF**: Form handling
-- **Flask-Login**: User session management
+- **Flask-WTF**: CSRF protection on every POST/PUT/PATCH/DELETE route (token in
+  the page `<meta name="csrf-token">`, copied into forms and AJAX by `base.html`)
+- **Flask-Limiter**: rate limiting on `/login` (30/min) and `/forgot-password`
+  (10/min) per client IP; counters stored in MongoDB
 
 ### Key Components
 - **irrigation/**: Main Python package
@@ -236,7 +238,7 @@ Key API endpoints for rebuild:
 
 ### Version Control
 - Git branches: `project-settings-v1`
-- Version: 0.4.89
+- Version: 0.4.91
 - Changelog: CHANGELOG.md
 - **ALWAYS bump the version on every change (never forget).** Increment `__version__` in
   `irrigation/__init__.py` (patch `+1`, e.g. `0.3.44` -> `0.3.45`), add a dated `## <version> - YYYY-MM-DD`

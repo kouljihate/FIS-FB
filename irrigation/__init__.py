@@ -2,10 +2,10 @@ import os
 import time
 from flask import Flask, current_app, g, render_template, request
 from pymongo import MongoClient
-from irrigation.extensions import mongo, login_manager
+from irrigation.extensions import mongo, login_manager, csrf, limiter
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.4.89'
+__version__ = '0.4.91'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -114,6 +114,23 @@ def create_app():
                    maxPoolSize=app.config.get('MONGO_MAX_POOL_SIZE', 50),
                    serverSelectionTimeoutMS=app.config.get('MONGO_TIMEOUT_MS', 5000))
     login_manager.init_app(app)
+
+    # CSRF protection covers every POST/PUT/PATCH/DELETE route.  The token is
+    # rendered into forms (and sent as X-CSRFToken for AJAX) by the templates.
+    csrf.init_app(app)
+
+    # Rate limiting is applied per-route on /login and /forgot-password (see
+    # irrigation/auth/routes.py).  Shared MongoDB storage keeps the counters
+    # consistent across gunicorn workers.
+    storage_uri = app.config.get('MONGO_URI')
+    try:
+        if storage_uri:
+            app.config['RATELIMIT_STORAGE_URI'] = storage_uri
+        limiter.init_app(app)
+    except Exception:
+        app.logger.exception('Rate limiter storage init failed; falling back to memory')
+        app.config.pop('RATELIMIT_STORAGE_URI', None)
+        limiter.init_app(app)
 
     # Domain events are published *after* the request's write is committed:
     # this teardown handler is registered before install_storage() below,
@@ -251,6 +268,18 @@ def create_app():
     def server_error(e):
         g.ui_registry_key = 'error:500'
         return render_template('errors/500.html'), 500
+
+    @app.errorhandler(429)
+    def too_many_requests(e):
+        # Rate limit hit on /login or /forgot-password: send the user back to
+        # the login page with a flash instead of a bare 429 page.
+        from flask import flash, redirect, url_for
+        flash('Too many attempts, please try again later / '
+              'محاولات كثيرة، يرجى المحاولة لاحقاً', 'danger')
+        try:
+            return redirect(url_for('auth.login'))
+        except Exception:
+            return 'Too Many Requests', 429
 
     # The UI registry mirrors the code: every page (a GET view that renders a
     # template) and every modal form found in the templates it renders is
