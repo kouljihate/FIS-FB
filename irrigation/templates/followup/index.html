@@ -11,6 +11,55 @@
 </select>
 {% endmacro %}
 
+{#- The saved laboratory reports: one row per sampling depth. -#}
+{% macro lab_table(columns, rows) %}
+<div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Date<br><span class="ar-text">التاريخ</span></th>
+                <th>Laboratory<br><span class="ar-text">المخبر</span></th>
+                <th>Report no.<br><span class="ar-text">رقم التقرير</span></th>
+                <th>Depth<br><span class="ar-text">العمق</span></th>
+                <th>Lab no.<br><span class="ar-text">رقم العينة</span></th>
+                {% for label in columns %}
+                <th class="text-center">{{ label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr class="align-middle">
+                <td>{{ row.id }}</td>
+                <td class="latin-number">{{ row.date }}</td>
+                <td>{{ row.lab }}</td>
+                <td class="latin-number">{{ row.report_no }}</td>
+                <td class="latin-number">{{ row.depth }}</td>
+                <td class="latin-number">{{ row.lab_no }}</td>
+                {% for cell in row.cells %}
+                <td class="text-center latin-number">{{ cell }}</td>
+                {% endfor %}
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="{{ 6 + columns|length }}" class="text-center text-muted py-4">
+                    No laboratory report yet / لا يوجد تقرير مخبر بعد
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot class="table-light">
+            <tr>
+                <th colspan="{{ 6 + columns|length }}" class="text-center">
+                    Total laboratory reports / إجمالي تقارير المخبر: {{ rows|map(attribute='id')|unique|list|length }}
+                </th>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="wf-page-header mb-3">
     <h2 class="wf-title-en">Follow Up</h2>
@@ -151,51 +200,7 @@
         </a>
     </div>
     <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover table-sm mb-0">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Date<br><span class="ar-text">التاريخ</span></th>
-                        <th>Laboratory<br><span class="ar-text">المخبر</span></th>
-                        <th>Report no.<br><span class="ar-text">رقم التقرير</span></th>
-                        <th>Depth<br><span class="ar-text">العمق</span></th>
-                        <th>Lab no.<br><span class="ar-text">رقم العينة</span></th>
-                        {% for label in lab_columns %}
-                        <th class="text-center">{{ label }}</th>
-                        {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in lab_rows %}
-                    <tr class="align-middle">
-                        <td>{{ row.id }}</td>
-                        <td class="latin-number">{{ row.date }}</td>
-                        <td>{{ row.lab }}</td>
-                        <td class="latin-number">{{ row.report_no }}</td>
-                        <td class="latin-number">{{ row.depth }}</td>
-                        <td class="latin-number">{{ row.lab_no }}</td>
-                        {% for cell in row.cells %}
-                        <td class="text-center latin-number">{{ cell }}</td>
-                        {% endfor %}
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="{{ 7 + lab_columns|length }}" class="text-center text-muted py-4">
-                            No laboratory report yet / لا يوجد تقرير مخبر بعد
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot class="table-light">
-                    <tr>
-                        <th colspan="{{ 7 + lab_columns|length }}" class="text-center">
-                            Total laboratory reports / إجمالي تقارير المخبر: {{ lab_rows|map(attribute='id')|unique|list|length }}
-                        </th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
+        {{ lab_table(lab_columns, lab_rows) }}
     </div>
 </div>
 
@@ -313,6 +318,71 @@
                 </tbody>
                 <tfoot class="table-light">
                     <tr><th colspan="10" class="text-center">Total analyses / إجمالي التحاليل: {{ water_records|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif section == 'lab' %}
+{#- 7. Laboratory analyses: the soil reports and the water analyses -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-file-earmark-medical"></i> Soil Analyses /
+            تحليل التربة</strong>
+        <a class="btn btn-sm btn-outline-primary"
+           href="{{ url_for('analyses.lab', project_id=project.id) }}">
+            <i class="bi bi-box-arrow-up-right"></i> Lab reports / تقارير المخبر
+        </a>
+    </div>
+    <div class="card-body p-0">
+        {{ lab_table(lab_columns, lab_rows) }}
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header">
+        <strong><i class="bi bi-water"></i> Water Analyses / تحليل الماء</strong>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Water point<br><span class="ar-text">نقطة الماء</span></th>
+                        <th>pH</th>
+                        <th>EC (dS/m)</th>
+                        <th>TDS (ppm)</th>
+                        <th>Hardness (mg/L)</th>
+                        <th>Nitrate (ppm)</th>
+                        <th>Notes<br><span class="ar-text">ملاحظات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in water_records %}
+                    <tr class="align-middle">
+                        <td>{{ record.id }}</td>
+                        <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.source or '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.1f'|format(record.get('ph')) if record.get('ph') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%.2f'|format(record.get('ec')) if record.get('ec') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('tds')) if record.get('tds') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('hardness')) if record.get('hardness') is not none else '—' }}</td>
+                        <td class="text-center latin-number">{{ '%g'|format(record.get('nitrate')) if record.get('nitrate') is not none else '—' }}</td>
+                        <td>{{ record.notes or '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">
+                            No water analysis yet / لا يوجد تحليل ماء بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="9" class="text-center">Total water analyses / إجمالي تحاليل الماء: {{ water_records|length }}</th></tr>
                 </tfoot>
             </table>
         </div>

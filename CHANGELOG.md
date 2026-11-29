@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.87 - 2026-11-29
+
+### Added
+- Lab Analyses sub-tab under Follow Up, at `/followup/<id>/lab-analyses`: the
+  saved soil laboratory reports (one row per sampling depth) and the water
+  analyses, each in its own table
+
 ## 0.4.86 - 2026-11-28
 
 ### Added

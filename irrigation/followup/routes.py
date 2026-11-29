@@ -7,6 +7,7 @@ Sub-sections (after Report):
   4. Visit: photo of tree/crop + timestamp + notes (audio + text)
   5. Suggest what is needed for the soil according to the plants
   6. Yearly Planning: the activities planned for the year, by date and zone
+  7. Lab Analyses: the soil laboratory reports and the water analyses
 
 The records are kept on the project document, under ``project.followup``::
 
@@ -34,7 +35,7 @@ from irrigation.extensions import mongo
 
 followup_bp = Blueprint('followup', __name__, url_prefix='/followup')
 
-SECTIONS = ('soil', 'water', 'history', 'visit', 'suggest', 'yearly')
+SECTIONS = ('soil', 'water', 'history', 'visit', 'suggest', 'yearly', 'lab')
 
 PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
 AUDIO_EXTENSIONS = ('.webm', '.mp3', '.wav', '.ogg', '.m4a', '.mp4', '.aac')
@@ -499,6 +500,14 @@ def yearly(project_id):
     return _section_view(project_id, 'yearly')
 
 
+@followup_bp.route('/<int:project_id>/lab-analyses')
+@followup_bp.route('/<int:project_id>/lab_analyses')
+@followup_bp.route('/<int:project_id>/lab')
+@login_required
+def lab(project_id):
+    return _section_view(project_id, 'lab')
+
+
 # ---------------------------------------------------------------------------
 # 1. Soil analysis
 # ---------------------------------------------------------------------------
@@ -753,6 +762,8 @@ def section(project_id, section):
         'recommendation': 'suggest',
         'yearlyplanning': 'yearly', 'yearplan': 'yearly',
         'yearlyplan': 'yearly', 'plan': 'yearly',
+        'lab': 'lab', 'labanalyses': 'lab', 'labanalysis': 'lab',
+        'laboratory': 'lab', 'laboratoryanalyses': 'lab',
     }
     slug = section.lower().replace('-', '').replace('_', '')
     if slug in SECTIONS:
