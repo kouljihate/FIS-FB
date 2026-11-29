@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.88 - 2026-11-29
+
+### Changed
+- page 14.8 (Follow Up - Lab Analyses): the soil table opens a report from a
+  Report column on every row instead of the button in the card header
+
 ## 0.4.87 - 2026-11-29
 
 ### Added
