@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.93 - 2026-11-30
+
+### Added
+- rule MP-5 on Pipes -> Main Pipe (page 5.0): ONE Main Pipe per land. It is
+  listed with MP-1..MP-4 in both languages and enforced when a main pipe is
+  drawn by hand — a project that already has one is told to edit or regenerate
+  it instead of adding a second.
+
+### Changed
+- Auto Generate Main Pipe now stores the whole trunk as a single Main Pipe
+  element (one row) whose line starts at the water source, passes through the
+  entry of every sector and covers all of them, instead of one element per leg:
+  the table shows one main pipe carrying the total flow and the largest
+  diameter, and the map a single polyline. When a well and a basin are linked
+  (MP-1) that link becomes the head of the same line; it only stays a separate
+  segment when the well is not connected to the water source, with a warning in
+  the report. Complete-network generation keeps the main pipe as one element
+  too. Page alert, Auto Generate modal and the rule list say so.
+
 ## 0.4.92 - 2026-11-29
 
 ### Added

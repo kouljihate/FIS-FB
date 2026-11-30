@@ -198,11 +198,18 @@ def main_pipe_add(project_id):
 
     geometry = {'type': 'LineString', 'coordinates': coords_list}
 
-    count = mongo.db.network_elements.count_documents({'project_id': project_id, 'type': 'main_pipe'})
+    # MP-5: a land has exactly one Main Pipe — draw it once, then edit it.
+    if mongo.db.network_elements.count_documents(
+            {'project_id': project_id, 'type': 'main_pipe'}):
+        flash('A land has ONE Main Pipe only — edit the existing pipe or '
+              'regenerate it / للأرض أنبوب رئيسي واحد فقط — عدّل الأنبوب '
+              'الموجود أو أعد إنشاءه', 'warning')
+        return redirect(url_for('hydrology.main_pipe', project_id=project_id))
+
     props = {'diameter': diameter}
     props.update(_pipe_length_props(geometry, project))
     add_network_element(project_id, 'main_pipe',
-                        f'Main Pipe {count+1}', f'الأنبوب الرئيسي {count+1}',
+                        'Main Pipe 1', 'الأنبوب الرئيسي 1',
                         geometry, props)
 
     _invalidate_piping_report(project_id)

@@ -5,8 +5,8 @@ Builds a complete hierarchical irrigation piping network for a project:
     Basin / Well (source)
         -> Main Pipe (MP)  : a smooth sweep that leaves the water source and
                              serves the entry of every sector in turn
-                             (Rules MP-1..MP-4); each leg is stored as its
-                             own Main Pipe element.
+                             (Rules MP-1..MP-5); the whole trunk is stored
+                             as ONE Main Pipe element.
         -> Zone Pipes (ZP) : from the MP to every zone centroid (nearest tap).
         -> Laterals / Drip : from the network to every tree row, so that
                              every tree is served without exception.
@@ -473,6 +473,22 @@ def generate_piping_structure(project_id, project=None, options=None):
                              config['main_max_velocity_mps'],
                              MAIN_MIN_DIAMETER_MM)
             e['rule'] = 'MP-1'
+
+            # MP-5 keeps one Main Pipe per land: when the link leaves the
+            # trunk's first point (the water source) it becomes the head of
+            # the single spine; otherwise it is detached from the trunk and
+            # has to stay a separate segment.
+            spine = getattr(net, 'main_spine_coords', None) or []
+            if spine and source_id in (aid, bid):
+                other = bid if aid == source_id else aid
+                net.main_spine_coords = [net._pt(other)] + spine
+            else:
+                net.main_link_edge = e
+                warnings.append(
+                    'The well is not connected to the water source, so the Well -> '
+                    'Basin link is kept as a separate Main Pipe segment / '
+                    'البئر غير متصل بمصدر المياه، لذلك يُحفظ رابط البئر -> الحوض '
+                    'كقطعة أنبوب رئيسي منفصلة')
 
     # -- demand -----------------------------------------------------------
     q_tree_lps = config['emitter_flow_lph'] * config['emitters_per_tree'] / 3600.0
@@ -1057,8 +1073,9 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
 
     The trunk leaves the source towards the closest entry and then serves
     the remaining sectors in order of bearing — a smooth sweep around the
-    water source instead of a tree over every boundary vertex.  Each leg of
-    the sweep is one straight Main Pipe element (MP-1..MP-4).
+    water source instead of a tree over every boundary vertex.  The sweep is
+    drawn straight between entries, and the whole spine is stored as a single
+    Main Pipe element (MP-5).
 
     The spine visits every sector entry, so no sector is left without a
     feed.  When ``main_only`` is set, only that main spine is built (no zone
@@ -1188,15 +1205,20 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
     # The trunk starts at the water source (MP-2 / MP-3)...
     net.add_edge(source_id, net_of(src_idx), 'mp', 'main_pipe',
                  config['main_max_velocity_mps'], MAIN_MIN_DIAMETER_MM)
-    # ...then serves every high sector in sweep order; each leg of the
-    # sweep is one Main Pipe element on its own, drawn straight between
+    # ...then serves every sector in sweep order, drawn straight between
     # the two entries for the shortest, smoothest trunk (Pipes -> Adjust
-    # can still snap the legs onto the sector boundaries afterwards).
+    # can still snap it onto the sector boundaries afterwards).
     for u, v in zip(terminals, terminals[1:]):
         if u == v:
             continue
         net.add_edge(net_of(u), net_of(v), 'mp', 'main_pipe',
                      config['main_max_velocity_mps'], MAIN_MIN_DIAMETER_MM)
+
+    # MP-5: one land, one Main Pipe.  Keep the trunk vertices in order
+    # (water source -> entry of every sector) so the whole spine is stored as
+    # a single Main Pipe element rather than one element per leg.
+    net.main_spine_coords = [net._pt(source_id)] + [net._pt(net_of(i))
+                                                    for i in terminals]
 
     # --- sector entries: MP directly (high) or branch pipe (low) ---
     sector_nodes = []
@@ -1483,22 +1505,50 @@ def _insert_elements(project_id, net, unproj, valve_elements,
         lengths[e['type']] += e['length_m']
         diameters[e['type']].add(e['diameter'])
 
+    def emit_main_pipe():
+        """MP-5: one land, one Main Pipe — the whole trunk is one element."""
+        mp_edges = [e for e in net.edges if e['kind'] == 'mp']
+        spine = list(getattr(net, 'main_spine_coords', None) or [])
+        if not mp_edges and not spine:
+            return
+        if not spine:
+            # No usable sector trunk: keep the raw main-pipe edges.
+            for e in mp_edges:
+                emit_pipe(e)
+            return
+        rep = max(mp_edges, key=lambda e: e['flow_lps'], default=None)
+        emit_pipe({
+            'kind': 'mp', 'type': 'main_pipe', 'coords': spine,
+            'length_m': _polyline_length(spine),
+            'diameter': max((e['diameter'] for e in mp_edges),
+                            default=MAIN_MIN_DIAMETER_MM),
+            'flow_lps': rep['flow_lps'] if rep else 0.0,
+            'rule': 'MP-5',
+        })
+        # The well -> basin link only stays separate when it is not attached
+        # to the trunk (no water source at either of its ends).
+        link = getattr(net, 'main_link_edge', None)
+        if link is not None:
+            emit_pipe(link)
+
     # graph edges (mp, zp, stub): merge tap-split fragments back into the
-    # original pipes so each zone/main pipe is stored as a single element.
+    # original pipes so each zone pipe is stored as a single element.
     if scope == 'main':
-        # One Main Pipe element per trunk leg — the feed from the water
-        # source, each sweep leg over the high sectors, and the MP-1
-        # well -> basin link — so the map shows the real network instead
-        # of one merged blob.
-        for e in net.edges:
-            if e['kind'] != 'mp':
-                continue
-            emit_pipe(e)
+        # MP-5: a land has one Main Pipe; the generator stores the whole
+        # trunk (water source -> every sector entry) as a single element.
+        emit_main_pipe()
     else:
+        if scope == 'full':
+            # MP-5 also holds for the complete network: the main pipe stays
+            # one element while the zone pipes / driplines are added.
+            emit_main_pipe()
+
+        # zone / second / full: zone pipes, second pipes and row attachments.
+
         merged_pipes = []
         by_origin = defaultdict(list)
         for e in net.edges:
-            if e['kind'] == 'stub':
+            if e['kind'] in ('stub', 'mp'):
                 continue
             if scope == 'zone' and e['kind'] != 'zp':
                 continue

@@ -88,9 +88,26 @@ MAIN_PIPE_RULES = {
         'description_ar': ('يصل MP1 إلى مدخل كل قطاع، ويدخل كل قطاع عند أعلى نقطة '
                            'على حدوده حتى لا يبقى أي قطاع دون تغذية.'),
     },
+    'MP-5': {
+        'id': 'MP-5',
+        'name_en': 'ONE Main Pipe per land',
+        'name_ar': 'أنبوب رئيسي واحد لكل أرض',
+        'from': 'source',
+        'to': 'sectors',
+        'element': 'main_pipe',
+        'condition': 'always',
+        'required': True,
+        'description_en': ('A land (project) has exactly one Main Pipe: the whole '
+                           'trunk is stored as a single Main Pipe element that '
+                           'starts at the water source and covers every sector, '
+                           'however many sector entries it has to visit.'),
+        'description_ar': ('لكل أرض (مشروع) أنبوب رئيسي واحد فقط: يُخزَّن كامل المسار '
+                           'كعنصر رئيسي واحد يبدأ من مصدر المياه ويغطي كل '
+                           'القطاعات، مهما بلغ عدد مداخل القطاعات التي يمر بها.'),
+    },
 }
 
-MAIN_PIPE_RULE_ORDER = ['MP-1', 'MP-2', 'MP-3', 'MP-4']
+MAIN_PIPE_RULE_ORDER = ['MP-1', 'MP-2', 'MP-3', 'MP-4', 'MP-5']
 
 
 def main_pipe_rules():
