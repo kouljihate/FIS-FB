@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.95 - 2026-12-01
+
+### Fixed
+- Pipes -> Second Pipe (page 5.1): Auto Generate produced nothing on a project
+  whose sectors exist but whose zones have not been drawn yet, and still
+  reported "generated: 0 second pipe(s)". When there are no zones the stage now
+  builds one Second Pipe per sector — from the Main Pipe entry along the sector
+  boundary to the far boundary point — with a bilingual report warning saying
+  so; once zones exist each SP ends at its zone entry as before. A genuine zero
+  (no sector boundary to route on) now flashes a warning instead of a success,
+  and rule SP-4 documents the sector fallback.
+
 ## 0.4.94 - 2026-12-01
 
 ### Added

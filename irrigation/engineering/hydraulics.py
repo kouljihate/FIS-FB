@@ -301,9 +301,13 @@ SECOND_PIPE_RULES = {
         'condition': 'every zone has a boundary entry',
         'required': True,
         'description_en': ('Each Second Pipe ends at the entry of its respective '
-                           'Zone — the boundary point nearest to that Zone.'),
+                           'Zone — the boundary point nearest to that Zone. '
+                           'Until zones are drawn, one Second Pipe per sector '
+                           'ends at that sector\'s far boundary point.'),
         'description_ar': ('ينتهي كل أنبوب ثانٍ عند مدخل المنطقة المعنية — أقرب '
-                           'نقطة على الحدّ إلى تلك المنطقة.'),
+                           'نقطة على الحدّ إلى تلك المنطقة. وإلى أن تُرسم المناطق، '
+                           'ينتهي أنبوب ثانٍ واحد لكل قطاع عند أبعد نقطة على حدّ '
+                           'ذلك القطاع.'),
     },
     'SP-5': {
         'id': 'SP-5',

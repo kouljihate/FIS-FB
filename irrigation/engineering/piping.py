@@ -507,6 +507,15 @@ def generate_piping_structure(project_id, project=None, options=None):
                     'كقطعة أنبوب رئيسي منفصلة')
 
     # -- demand -----------------------------------------------------------
+    if build_second and not zones:
+        warnings.append(
+            'No zones drawn yet — the Second Pipe stage built one Second Pipe '
+            'per sector (from the Main Pipe entry along the sector boundary to '
+            'the far boundary point); draw zones and regenerate to end each SP '
+            'at its zone entry / '
+            'لا توجد مناطق مرسومة بعد — أنشأت مرحلة الأنبوب الثاني أنبوباً ثانياً '
+            'لكل قطاع (من مدخل الأنبوب الرئيسي على حدّ القطاع إلى أبعد نقطة على '
+            'الحدّ)؛ ارسم المناطق وأعد الإنشاء لينتهي كل أنبوب عند مدخل منطقته')
     q_tree_lps = config['emitter_flow_lph'] * config['emitters_per_tree'] / 3600.0
     total_trees = len(trees)
     trees_by_zone = defaultdict(int)
@@ -1473,6 +1482,30 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
                          coords=coords,
                          zone_id=z['id'], sector_id=sid)
             zone_nodes[z['id']] = znid
+
+        # No zones drawn yet (the usual state on a project that has only just
+        # got its sectors): the stage must still produce its pipes instead of
+        # silently generating nothing.  Build one Second Pipe per sector —
+        # from the Main Pipe entry along the sector boundary to the far
+        # boundary point, which is the entry the zone stage starts from
+        # (SP-2 / SP-3, with the zone entry of SP-4 not existing yet).
+        if not zones:
+            for s in sectors:
+                d = sector_data.get(s['id'])
+                start = entries_net.get(s['id'])
+                if d is None or start is None:
+                    continue
+                ring = d.get('ring') or []
+                start_pt = net._pt(start)
+                far = max(ring, key=lambda p: _dist(p, start_pt)) if ring else None
+                if far is None or _dist(start_pt, far) < 1.0:
+                    continue
+                coords = _ring_path(ring, start_pt, far)
+                nid = net.add_node(far[0], far[1], 'sector', sector_id=s['id'])
+                net.add_edge(start, nid, 'sp', 'second_pipe',
+                             config['sub_max_velocity_mps'],
+                             SUB_MIN_DIAMETER_MM,
+                             coords=coords, sector_id=s['id'])
     elif not main_only:
         # --- zone pipes along the sector boundary, one entry per zone -----
         # Rules: ZP is fed by the MP already reached at the sector entry (ZP-1),

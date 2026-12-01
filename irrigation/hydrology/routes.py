@@ -363,8 +363,14 @@ def piping_generate(project_id):
         flash('Main pipe generated: %d main pipe(s) / تم إنشاء الأنبوب الرئيسي'
               % c.get('main_pipe', 0), 'success')
     elif scope == 'second':
-        flash('Second pipes generated: %d second pipe(s) / '
-              'تم إنشاء الأنابيب الثانوية' % c.get('second_pipe', 0), 'success')
+        if c.get('second_pipe', 0):
+            flash('Second pipes generated: %d second pipe(s) / '
+                  'تم إنشاء الأنابيب الثانوية' % c['second_pipe'], 'success')
+        else:
+            flash('No Second Pipe was generated: the project has no sector '
+                  'boundary to route on — draw the sectors first / '
+                  'لم يُنشأ أي أنبوب ثانٍ: لا توجد حدود قطاعات للتوجيه عليها — '
+                  'ارسم القطاعات أولاً', 'warning')
     elif scope == 'zone':
         flash('Zone pipes generated: %d zone pipe(s), %d drip line(s) / '
               'تم إنشاء أنابيب المناطق' % (c.get('zone_pipe', 0),
