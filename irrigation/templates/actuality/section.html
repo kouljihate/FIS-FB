@@ -25,6 +25,12 @@
     <span class="text-muted small ms-2">{{ section.intro_en }} / <span class="ar-text" lang="ar">{{ section.intro_ar }}</span></span>
 </div>
 
+{% if section.key == 'quotes' and not suppliers %}
+<div class="alert alert-info">
+    Record the supplier first in the Supplier sub-tab, then choose it here / <span class="ar-text" lang="ar">سجّل المزود أولاً في تبويب المزود ثم اختره هنا</span>
+</div>
+{% endif %}
+
 {#- One form per section, built from its field list. -#}
 <div class="card shadow-sm mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
@@ -37,7 +43,7 @@
     </div>
     <div class="collapse{% if not rows %} show{% endif %}" id="actualityAddForm">
         <div class="card-body">
-            <form method="POST" action="{{ url_for('actuality.add', project_id=project.id, section=section.key) }}">
+            <form method="POST" enctype="multipart/form-data" action="{{ url_for('actuality.add', project_id=project.id, section=section.key) }}">
                 <div class="row g-2">
                     {% for field in section.fields %}
                     <div class="col-md-{{ field.col }}">
@@ -49,6 +55,20 @@
                             <option value="{{ zone.label }}">{{ zone.label }}</option>
                             {% endfor %}
                         </select>
+                        {% elif field.type == 'supplier' %}
+                        {% if suppliers %}
+                        <select name="{{ field.name }}" class="form-select"{% if field.required %} required{% endif %}>
+                            <option value="">— / —</option>
+                            {% for supplier in suppliers %}
+                            <option value="{{ supplier }}">{{ supplier }}</option>
+                            {% endfor %}
+                        </select>
+                        {% else %}
+                        <input type="text" name="{{ field.name }}" class="form-control"{% if field.required %} required{% endif %}>
+                        {% endif %}
+                        {% elif field.type == 'file' %}
+                        <input type="file" name="{{ field.name }}" class="form-control" accept="application/pdf,.pdf">
+                        <div class="form-text">PDF only / <span class="ar-text" lang="ar">PDF فقط</span></div>
                         {% elif field.type == 'select' %}
                         <select name="{{ field.name }}" class="form-select">
                             {% for option in field.options %}
@@ -102,6 +122,15 @@
                         <td{% if column.type in ['date', 'number'] %} class="latin-number"{% endif %}>
                             {% if column.type == 'url' and cell %}
                             <a href="{{ cell }}" target="_blank" rel="noopener" class="latin-number">{{ cell }}</a>
+                            {% elif column.type == 'file' %}
+                            {% if cell %}
+                            <a href="{{ url_for('auth.uploaded_file', filename=cell) }}" target="_blank" rel="noopener"
+                               title="{{ row.get('document_name') or 'PDF' }}">
+                                <i class="bi bi-file-earmark-pdf"></i> PDF
+                            </a>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
                             {% else %}
                             {{ '' if cell is none else cell }}
                             {% endif %}

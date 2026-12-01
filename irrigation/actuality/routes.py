@@ -4,7 +4,7 @@ Sub-sections (after Follow Up):
 
   1. Activities  - what is done on the site, by date and zone
   2. Live Camera - the camera feeds watching the land
-  3. Quotes      - the quotations sent to the client
+  3. Quotes      - the quotations received from a supplier, with its PDF
   4. Suppliers   - who the project buys from
   5. Workers     - who works on the site
   6. Payments    - what was paid, to whom and how
@@ -14,7 +14,8 @@ Every section is a list of records kept on the project document, under
 
     actuality.activities[] {id, date, activity, zone, responsible, status, cost, notes}
     actuality.camera[]     {id, name, location, stream_url, notes}
-    actuality.quotes[]     {id, date, reference, client, amount, status, notes}
+    actuality.quotes[]     {id, date, reference, supplier, scope, amount, status,
+                            document, document_name, notes}
     actuality.suppliers[]  {id, name, category, contact, phone, address, notes}
     actuality.workers[]    {id, name, role, phone, daily_rate, start_date, notes}
     actuality.payments[]   {id, date, payee, category, amount, method, reference, notes}
@@ -26,10 +27,12 @@ described once here: its labels, its form fields and the columns it lists.
 from __future__ import annotations
 
 import datetime
+import os
 
-from flask import (Blueprint, flash, redirect, render_template, request,
-                   url_for)
+from flask import (Blueprint, current_app, flash, redirect, render_template,
+                   request, url_for)
 from flask_login import current_user, login_required
+from werkzeug.utils import secure_filename
 
 from irrigation.access import require_project
 from irrigation.extensions import mongo
@@ -84,18 +87,26 @@ SECTIONS = {
         'key': 'quotes',
         'title_en': 'Quotes', 'title_ar': 'عروض الأسعار',
         'icon': 'bi-file-earmark-text',
-        'intro_en': 'The quotations sent to the client',
-        'intro_ar': 'عروض الأسعار المرسلة إلى الحريف',
+        'intro_en': 'The quotations received from the suppliers, for purchase '
+                    'and for work / installation, with their PDF document',
+        'intro_ar': 'عروض الأسعار الواردة من المزودين، للشراء وللأشغال والتركيب، '
+                    'مع وثيقة PDF',
         'fields': [
             _field('date', 'Date', 'التاريخ', 'date', 2),
             _field('reference', 'Reference', 'المرجع', 'text', 3),
-            _field('client', 'Client', 'الحريف', 'text', 4, True),
-            _field('amount', 'Amount', 'المبلغ', 'number', 3),
+            _field('supplier', 'Supplier', 'المزود', 'supplier', 3, True),
+            _field('scope', 'For', 'الغرض', 'select', 4,
+                   options=('Purchase', 'Work / installation',
+                            'Purchase + work / installation')),
+            _field('amount', 'Amount', 'المبلغ', 'number', 2),
             _field('status', 'Status', 'الحالة', 'select', 2,
-                   options=('Draft', 'Sent', 'Accepted', 'Rejected')),
-            _field('notes', 'Notes', 'ملاحظات', 'text', 10),
+                   options=('Received', 'Under review', 'Selected',
+                            'Rejected')),
+            _field('document', 'Quote PDF', 'عرض السعر (PDF)', 'file', 4),
+            _field('notes', 'Notes', 'ملاحظات', 'text', 8),
         ],
-        'columns': ('date', 'reference', 'client', 'amount', 'status', 'notes'),
+        'columns': ('date', 'reference', 'supplier', 'scope', 'amount',
+                    'status', 'document', 'notes'),
         'total': 'amount',
     },
     'suppliers': {
@@ -244,7 +255,30 @@ def _value(field):
         return _number(field['name'])
     if kind == 'date':
         return _date(field['name'])
+    if kind == 'file':
+        return None
     return _text(field['name'])
+
+
+def _save_document(project_id, record_id, upload):
+    """Store a supplier's quote PDF; returns ``(path, original name)``.
+
+    ``(None, None)`` means no file was sent; ``(None, name)`` means the file
+    sent was not a PDF.
+    """
+    if upload is None or not getattr(upload, 'filename', ''):
+        return None, None
+    name = secure_filename(upload.filename) or 'quote'
+    extension = os.path.splitext(name)[1].lower()
+    if extension not in QUOTE_DOCUMENT_EXTENSIONS:
+        return None, name
+    folder = os.path.join(current_app.config.get('UPLOAD_FOLDER', 'uploads'),
+                          'actuality', str(project_id))
+    os.makedirs(folder, exist_ok=True)
+    stamp = int(datetime.datetime.now().timestamp())
+    stored = 'quote_%s_%s%s' % (record_id, stamp, extension)
+    upload.save(os.path.join(folder, stored))
+    return 'actuality/%s/%s' % (project_id, stored), name
 
 
 def _section_document(key):
@@ -280,9 +314,13 @@ def _page(key, project_id):
     if not project:
         return redirect(url_for('project.index'))
     section = _section_document(key)
-    rows = _records(project)[key]
+    records = _records(project)
+    rows = records[key]
+    suppliers = [record.get('name') for record in records['suppliers']
+                 if record.get('name')]
     return render_template('actuality/section.html', project=project,
                            section=section, rows=rows, zones=_zones(project),
+                           suppliers=suppliers,
                            today=datetime.date.today().isoformat(),
                            total=_total(rows, section))
 
@@ -311,6 +349,17 @@ def _add(section, project_id):
     data = _records(project)
     record = {'id': _next_id(data[section])}
     record.update(values)
+    for field in SECTIONS[section]['fields']:
+        if field['type'] != 'file':
+            continue
+        stored, original = _save_document(project_id, record['id'],
+                                         request.files.get(field['name']))
+        if stored:
+            record['document'] = stored
+            record['document_name'] = original
+        elif original:
+            flash('The quote document must be a PDF / '
+                  'وثيقة عرض السعر يجب أن تكون PDF', 'warning')
     record['created_at'] = datetime.datetime.now().replace(
         microsecond=0).isoformat(sep=' ')
     record['created_by'] = getattr(current_user, 'username', '')
@@ -340,6 +389,10 @@ def _delete(section, project_id, record_id):
     _save(project_id, data)
     flash('Record deleted / تم الحذف', 'success')
     return _back(section, project_id)
+
+
+#: A supplier's quote is a PDF document.
+QUOTE_DOCUMENT_EXTENSIONS = ('.pdf',)
 
 
 #: One view per sub-tab.  They are written out instead of generated so the UI

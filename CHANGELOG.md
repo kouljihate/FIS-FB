@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.97 - 2026-12-01
+
+### Changed
+- Actuality -> Quotes (page 14.2): a quote is now recorded as received from a
+  supplier, chosen from the Supplier sub-tab, and the form says what it is for -
+  purchase, work / installation, or both. The obsolete "quotation sent to the
+  client" fields give way to supplier, scope and a PDF document. A quote
+  document that is not a PDF is refused with a warning; the accepted file is
+  stored under `uploads/actuality/<project>/` and listed in the table as a PDF
+  link. The add form posts as multipart so the document travels with the record.
+
 ## 0.4.96 - 2026-12-01
 
 ### Added
