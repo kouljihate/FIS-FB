@@ -5,7 +5,7 @@ from irrigation.models import get_next_id
 from irrigation.events import catalog, emit
 from irrigation.engineering.boundaries import adjust_pipes_to_boundaries
 from irrigation.engineering.piping import (
-    generate_driplines, generate_piping_structure)
+    generate_driplines, generate_piping_structure, keep_pipe_inside_land)
 from irrigation.engineering.hydraulics import (
     calculate_pipe_length_m, dripline_rules, main_pipe_rules, second_pipe_rules,
     zone_pipe_rules)
@@ -196,6 +196,9 @@ def main_pipe_add(project_id):
         flash('Invalid coordinates / إحداثيات غير صالحة', 'danger')
         return redirect(url_for('hydrology.main_pipe', project_id=project_id))
 
+    # MP-6: the Main Pipe never leaves the land — a stretch drawn outside the
+    # land is routed along the land border instead (the border is the key).
+    coords_list, border_legs, moved = keep_pipe_inside_land(project, coords_list)
     geometry = {'type': 'LineString', 'coordinates': coords_list}
 
     # MP-5: a land has exactly one Main Pipe — draw it once, then edit it.
@@ -213,6 +216,11 @@ def main_pipe_add(project_id):
                         geometry, props)
 
     _invalidate_piping_report(project_id)
+    if border_legs or moved:
+        flash('The Main Pipe was kept inside the land: the part drawn outside '
+              'was routed along the land border (MP-6) / بقي الأنبوب الرئيسي '
+              'داخل الأرض: الجزء المرسوم خارجها وُجّه على حدود الأرض (MP-6)',
+              'info')
     flash('Main pipe added / تمت إضافة الأنبوب الرئيسي', 'success')
     return redirect(url_for('hydrology.main_pipe', project_id=project_id))
 

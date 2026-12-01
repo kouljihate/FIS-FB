@@ -36,7 +36,7 @@ from irrigation.extensions import mongo
 BOUNDARY_PIPE_TYPES = ('main_pipe', 'second_pipe', 'sub_pipe')
 
 #: Which outlines a pipe level may follow.  The Main Pipe and the Second Pipe
-#: stay on the land and sector boundaries (Rules MP-4 / SP-3); the Zone Pipes
+#: stay on the land and sector boundaries (Rules MP-4 / MP-6 / SP-3); the Zone Pipes
 #: also follow the zone outlines they serve (Rules ZP-2 / ZP-5).
 BOUNDARY_SOURCES = {
     'main_pipe': ('land', 'sector'),

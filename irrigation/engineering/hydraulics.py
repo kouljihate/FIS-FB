@@ -105,9 +105,26 @@ MAIN_PIPE_RULES = {
                            'كعنصر رئيسي واحد يبدأ من مصدر المياه ويغطي كل '
                            'القطاعات، مهما بلغ عدد مداخل القطاعات التي يمر بها.'),
     },
+    'MP-6': {
+        'id': 'MP-6',
+        'name_en': 'Main Pipe stays inside the land',
+        'name_ar': 'الأنبوب الرئيسي يبقى داخل الأرض',
+        'from': 'source',
+        'to': 'sectors',
+        'element': 'main_pipe',
+        'condition': 'always',
+        'required': True,
+        'description_en': ('The Main Pipe never leaves the land: every vertex stays '
+                           'inside the land outline, and any stretch that would '
+                           'cross outside is routed along the land border itself, '
+                           'because the border is the key.'),
+        'description_ar': ('لا يخرج الأنبوب الرئيسي من الأرض أبدًا: كل نقطة تبقى داخل '
+                           'حدود الأرض، وأي جزء كان سيعبر خارجها يُوجَّه على حدود '
+                           'الأرض نفسها، لأن الحدود هي الأساس.'),
+    },
 }
 
-MAIN_PIPE_RULE_ORDER = ['MP-1', 'MP-2', 'MP-3', 'MP-4', 'MP-5']
+MAIN_PIPE_RULE_ORDER = ['MP-1', 'MP-2', 'MP-3', 'MP-4', 'MP-5', 'MP-6']
 
 
 def main_pipe_rules():

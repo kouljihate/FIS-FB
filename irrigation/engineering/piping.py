@@ -5,8 +5,9 @@ Builds a complete hierarchical irrigation piping network for a project:
     Basin / Well (source)
         -> Main Pipe (MP)  : a smooth sweep that leaves the water source and
                              serves the entry of every sector in turn
-                             (Rules MP-1..MP-5); the whole trunk is stored
-                             as ONE Main Pipe element.
+                             (Rules MP-1..MP-6); the whole trunk is stored
+                             as ONE Main Pipe element that never leaves the
+                             land (it follows the land border where needed).
         -> Zone Pipes (ZP) : from the MP to every zone centroid (nearest tap).
         -> Laterals / Drip : from the network to every tree row, so that
                              every tree is served without exception.
@@ -29,6 +30,7 @@ from datetime import datetime
 from collections import defaultdict
 
 from shapely.geometry import shape, Point, LineString, Polygon
+from shapely.ops import nearest_points, unary_union
 import pyproj
 
 from irrigation.extensions import mongo
@@ -144,6 +146,10 @@ class _PipeNetwork:
         self.attachments = []  # row connections (list of edge chains)
         self._next_node = 1
         self._pipe_seq = 0
+        # MP-6: the land outline the main pipe must stay inside (UTM metres)
+        self.land_poly = None
+        self.main_border_legs = 0
+        self.main_moved_vertices = 0
 
     # -- nodes ------------------------------------------------------------
     def add_node(self, x, y, kind, sector_id=None, zone_id=None, z=None):
@@ -430,6 +436,16 @@ def generate_piping_structure(project_id, project=None, options=None):
     warnings = []
     if elev_warning:
         warnings.append(elev_warning)
+
+    # -- MP-6: the land the Main Pipe must stay inside ---------------------
+    land, _land_source = _land_polygon(project, sectors, proj)
+    net.land_poly = land
+    if land is None:
+        warnings.append(
+            'No land outline is defined, so the Main Pipe could not be checked '
+            'against the land border — draw the land boundary / '
+            'لا توجد حدود للأرض، لذلك تعذّر التحقق من بقاء الأنبوب الرئيسي داخل '
+            'الأرض — ارسم حدود الأرض')
 
     # -- source node ------------------------------------------------------
     src_x, src_y = proj(primary['lng'], primary['lat'])
@@ -718,6 +734,16 @@ def generate_piping_structure(project_id, project=None, options=None):
     report = _insert_elements(
         project_id, net, unproj, valve_elements, reduction_specs,
         air_element, extra_elements, scope=scope)
+
+    # MP-6: the generator never lets the Main Pipe leave the land; a leg that
+    # would have crossed outside followed the land border instead.
+    if getattr(net, 'main_border_legs', 0):
+        warnings.append(
+            '%d main-pipe leg(s) would have left the land and were routed along '
+            'the land border instead (MP-6) / '
+            '%d قطعة من الأنبوب الرئيسي كانت ستخرج من الأرض، فأُعيد توجيهها على '
+            'حدود الأرض (MP-6)'
+            % (net.main_border_legs, net.main_border_legs))
 
     coverage = _coverage(rows, row_data if build_rows else [],
                          zones, trees, total_trees)
@@ -1043,6 +1069,175 @@ def _route_inside(poly, start, end):
     if _dist(coords[-1], end) > 1e-6:
         coords = coords + [end]
     return coords
+
+
+def _polygon_rings_utm(geometry, proj):
+    """Exterior rings of a GeoJSON Polygon / MultiPolygon, in UTM metres."""
+    if not isinstance(geometry, dict):
+        return []
+    coordinates = geometry.get('coordinates') or []
+    if geometry.get('type') == 'Polygon':
+        polygons = [coordinates] if coordinates else []
+    elif geometry.get('type') == 'MultiPolygon':
+        polygons = list(coordinates)
+    else:
+        return []
+    rings = []
+    for polygon in polygons:
+        if not polygon:
+            continue
+        ring = []
+        for point in polygon[0]:
+            try:
+                ring.append(proj(float(point[0]), float(point[1])))
+            except (TypeError, ValueError, IndexError):
+                continue
+        if len(ring) >= 3:
+            rings.append(ring)
+    return rings
+
+
+def _land_polygon(project, sectors, proj):
+    """MP-6: the land outline (UTM metres) the Main Pipe must stay inside.
+
+    The project boundary is the land.  When it has not been drawn yet the union
+    of the sector outlines stands in for it, so the pipe still stays on a real
+    border instead of running over open ground.
+
+    Returns ``(polygon_or_None, source)`` where ``source`` is ``'boundary'`` or
+    ``'sectors'``.
+    """
+    rings = _polygon_rings_utm(project.get('boundary'), proj)
+    source = 'boundary'
+    if not rings:
+        source = 'sectors'
+        for sector in sectors:
+            rings.extend(_polygon_rings_utm(sector.get('polygon'), proj))
+
+    polygons = []
+    for ring in rings:
+        try:
+            poly = Polygon(ring)
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+        except Exception:
+            continue
+        if not poly.is_empty:
+            polygons.append(poly)
+    if not polygons:
+        return None, None
+    return unary_union(polygons), source
+
+
+def _leg_inside(area, start, end):
+    """True when the straight leg ``start``-``end`` never leaves ``area``."""
+    length = _dist(start, end)
+    steps = max(2, int(math.ceil(length / 5.0)))
+    for index in range(steps + 1):
+        t = index / float(steps)
+        point = Point(start[0] + (end[0] - start[0]) * t,
+                      start[1] + (end[1] - start[1]) * t)
+        if not area.covers(point):
+            return False
+    return True
+
+
+def _along_land_border(land, start, end):
+    """MP-6: path from ``start`` to ``end`` that follows the land border."""
+    parts = [land] if land.geom_type == 'Polygon' else list(land.geoms)
+    if not parts:
+        return [tuple(start), tuple(end)]
+
+    def near_enough(poly):
+        ring = poly.exterior
+        return (ring.distance(Point(start)) + ring.distance(Point(end)))
+
+    part = min(parts, key=near_enough)
+    ring = [tuple(c) for c in part.exterior.coords]
+    if len(ring) > 1 and _dist(ring[0], ring[-1]) <= 1e-6:
+        ring = ring[:-1]
+    if len(ring) < 2:
+        return [tuple(start), tuple(end)]
+    return _ring_path(ring, start, end)
+
+
+def _keep_pipe_inside_land(coords, land):
+    """MP-6: keep a pipe path inside the land, on the land border where needed.
+
+    A vertex outside the land is pulled onto the nearest border point, and a
+    leg whose straight line would leave the land is re-routed along the land
+    border itself (the border is the key), so the pipe never crosses outside
+    the land and never cuts across open ground beyond it.
+
+    Returns ``(coords, border_legs, moved_vertices)``.
+    """
+    points = [(float(c[0]), float(c[1])) for c in coords]
+    if land is None or len(points) < 2:
+        return points, 0, 0
+
+    border = land.boundary
+    inside = land.buffer(0.05)  # a hair of tolerance: pipes run ON the border
+
+    def snap(point):
+        p = Point(point[0], point[1])
+        if inside.covers(p):
+            return point, False
+        nearest = nearest_points(p, border)[1]
+        return (nearest.x, nearest.y), True
+
+    first, snapped = snap(points[0])
+    out = [first]
+    border_legs = 0
+    moved = 1 if snapped else 0
+    for raw in points[1:]:
+        point, snapped = snap(raw)
+        moved += 1 if snapped else 0
+        if _leg_inside(inside, out[-1], point):
+            out.append(point)
+            continue
+        border_legs += 1
+        for step in _along_land_border(land, out[-1], point):
+            q = (float(step[0]), float(step[1]))
+            if _dist(out[-1], q) > 1e-6:
+                out.append(q)
+    return out, border_legs, moved
+
+
+def keep_pipe_inside_land(project, coords):
+    """MP-6 for a hand-drawn main pipe: keep its path inside the land.
+
+    ``coords`` are WGS84 ``[lng, lat]`` pairs.  Where the drawn line would
+    leave the land it is routed along the land border instead.  Returns
+    ``(coords, border_legs, moved_vertices)``; a project without a usable
+    outline gets its coordinates back unchanged.
+    """
+    try:
+        lng, lat = get_project_centroid(project)
+        utm_crs = get_utm_crs(lng, lat)
+        transformer = pyproj.Transformer.from_crs(wgs84, utm_crs, always_xy=True)
+        inverse = pyproj.Transformer.from_crs(utm_crs, wgs84, always_xy=True)
+        utm = [transformer.transform(float(c[0]), float(c[1])) for c in coords]
+    except Exception:
+        return coords, 0, 0
+    if len(utm) < 2:
+        return coords, 0, 0
+
+    def proj(lon, la):
+        return transformer.transform(lon, la)
+
+    sectors = list(mongo.db.sectors.find({'project_id': project.get('id')}))
+    land, _source = _land_polygon(project, sectors, proj)
+    if land is None:
+        return coords, 0, 0
+
+    kept, border_legs, moved = _keep_pipe_inside_land(utm, land)
+    if not border_legs and not moved:
+        return coords, 0, 0
+    out = []
+    for x, y in kept:
+        lon, la = inverse.transform(x, y)
+        out.append([round(lon, 6), round(la, 6)])
+    return out, border_legs, moved
 
 
 def _enforce_diameter_hierarchy(net):
@@ -1495,6 +1690,10 @@ def _insert_elements(project_id, net, unproj, valve_elements,
             props['row_id'] = e['row_id']
         if e.get('rule'):
             props['rule'] = e['rule']
+        if e.get('inside_land') is not None:
+            props['inside_land'] = e['inside_land']
+        if e.get('border_rerouted'):
+            props['border_rerouted'] = True
         if kind == 'lat':
             props['role'] = 'lateral'
 
@@ -1506,7 +1705,7 @@ def _insert_elements(project_id, net, unproj, valve_elements,
         diameters[e['type']].add(e['diameter'])
 
     def emit_main_pipe():
-        """MP-5: one land, one Main Pipe — the whole trunk is one element."""
+        """MP-5/MP-6: one land, one Main Pipe, kept inside the land border."""
         mp_edges = [e for e in net.edges if e['kind'] == 'mp']
         spine = list(getattr(net, 'main_spine_coords', None) or [])
         if not mp_edges and not spine:
@@ -1516,6 +1715,12 @@ def _insert_elements(project_id, net, unproj, valve_elements,
             for e in mp_edges:
                 emit_pipe(e)
             return
+        land = getattr(net, 'land_poly', None)
+        if land is not None:
+            # MP-6: the trunk never leaves the land; a leg that would have
+            # crossed outside follows the land border instead.
+            spine, net.main_border_legs, net.main_moved_vertices = \
+                _keep_pipe_inside_land(spine, land)
         rep = max(mp_edges, key=lambda e: e['flow_lps'], default=None)
         emit_pipe({
             'kind': 'mp', 'type': 'main_pipe', 'coords': spine,
@@ -1524,6 +1729,8 @@ def _insert_elements(project_id, net, unproj, valve_elements,
                             default=MAIN_MIN_DIAMETER_MM),
             'flow_lps': rep['flow_lps'] if rep else 0.0,
             'rule': 'MP-5',
+            'inside_land': land is not None,
+            'border_rerouted': bool(getattr(net, 'main_border_legs', 0)),
         })
         # The well -> basin link only stays separate when it is not attached
         # to the trunk (no water source at either of its ends).

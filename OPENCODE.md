@@ -4,8 +4,8 @@
 Irrigation Planning System - A Flask-based web application for irrigation planning and management.
 
 ## Current Version
-- **Version**: 0.4.93
-- **Last Updated**: 2026-11-30
+- **Version**: 0.4.94
+- **Last Updated**: 2026-12-01
 
 ## Architecture Overview
 
@@ -37,7 +37,7 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 - **Zones**: Zone management (add, edit, rename, remove, split, merge, swap)
 
 #### 4. Pipes
-- **Main Pipe (MP)**: Main pipe management (add, edit, rename, remove, Auto generation); ONE main pipe per land (MP-5) — the generator stores the whole trunk, covering every sector, as a single element
+- **Main Pipe (MP)**: Main pipe management (add, edit, rename, remove, Auto generation); ONE main pipe per land (MP-5) — the generator stores the whole trunk, covering every sector, as a single element — and the pipe never leaves the land (MP-6): any stretch that would cross outside is routed along the land border, both for AI generation and for a hand-drawn pipe
 - **Second Pipe (SP)**: Secondary pipe management
 - **Zone Pipe (ZP)**: Zone pipe management
 
@@ -242,7 +242,7 @@ Key API endpoints for rebuild:
 
 ### Version Control
 - Git branches: `project-settings-v1`
-- Version: 0.4.93
+- Version: 0.4.94
 - Changelog: CHANGELOG.md
 - **ALWAYS bump the version on every change (never forget).** Increment `__version__` in
   `irrigation/__init__.py` (patch `+1`, e.g. `0.3.44` -> `0.3.45`), add a dated `## <version> - YYYY-MM-DD`

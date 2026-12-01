@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.94 - 2026-12-01
+
+### Added
+- rule MP-6 on Pipes -> Main Pipe (page 5.0): the Main Pipe stays inside the
+  land. It is listed with MP-1..MP-5 in both languages, and the land border is
+  the key: a vertex outside the land is pulled onto the nearest border point and
+  a stretch whose straight line would leave the land is re-routed along the land
+  border itself, so the pipe never crosses outside the land.
+
+### Changed
+- Auto Generate Main Pipe applies MP-6 to the single stored trunk (MP-5), for
+  the main-pipe stage and the complete network; the report warns how many legs
+  had to follow the land border, and the element carries `inside_land` /
+  `border_rerouted`. Without a drawn land boundary the union of the sectors is
+  used; with neither, the report says the check could not run.
+- a hand-drawn Main Pipe gets the same treatment when it is added: the part
+  drawn outside the land is stored along the land border, with a bilingual
+  notice. Page alert, Auto Generate modal and the rule list say so.
+
 ## 0.4.93 - 2026-11-30
 
 ### Added
