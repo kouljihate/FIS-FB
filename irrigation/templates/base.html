@@ -172,6 +172,11 @@
                                                           'followup_underscore.index', 'followup_underscore.soil', 'followup_underscore.water', 'followup_underscore.history', 'followup_underscore.visit', 'followup_underscore.suggest', 'followup_underscore.section', 'followup_underscore.yearly',
                                                           'followup_camel.index', 'followup_camel.soil', 'followup_camel.water', 'followup_camel.history', 'followup_camel.visit', 'followup_camel.suggest', 'followup_camel.section', 'followup_camel.yearly']) }}
                 </li>
+                <li class="nav-item">
+                    {{ workflow_tab('Actuality / الواقع', 'bi-broadcast-pin',
+                                    url_for('actuality.activities', project_id=workflow_project_id) if workflow_project_id else none,
+                                    workflow_endpoint.startswith('actuality.')) }}
+                </li>
             </ul>
         </div>
     </nav>
@@ -247,6 +252,15 @@
                 ('analyses.soil', url_for('analyses.soil', project_id=workflow_project_id), 'Soil / التربة', 'bi-droplet-half', False),
                 ('analyses.synthes', url_for('analyses.synthes', project_id=workflow_project_id), 'Synthes / التركيب', 'bi-diagram-3', False),
                 ('analyses.lab', url_for('analyses.lab', project_id=workflow_project_id), 'Lab Reports / تقارير المخبر', 'bi-file-earmark-medical', False)
+            ] %}
+        {% elif workflow_endpoint.startswith('actuality.') %}
+            {% set workflow_subnav = [
+                ('actuality.activities', url_for('actuality.activities', project_id=workflow_project_id), 'Activities / الأنشطة', 'bi-calendar-check', False),
+                ('actuality.camera', url_for('actuality.camera', project_id=workflow_project_id), 'Live Camera / الكاميرا المباشرة', 'bi-camera-video', False),
+                ('actuality.quotes', url_for('actuality.quotes', project_id=workflow_project_id), 'Quotes / عروض الأسعار', 'bi-file-earmark-text', False),
+                ('actuality.suppliers', url_for('actuality.suppliers', project_id=workflow_project_id), 'Supplier / المزود', 'bi-truck', False),
+                ('actuality.workers', url_for('actuality.workers', project_id=workflow_project_id), 'Worker / العامل', 'bi-person-badge', False),
+                ('actuality.payments', url_for('actuality.payments', project_id=workflow_project_id), 'Payment / الدفع', 'bi-cash-coin', False)
             ] %}
         {% endif %}
         {% if workflow_subnav %}

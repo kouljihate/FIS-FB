@@ -51,7 +51,8 @@ def can_edit_projects(user=None):
 #: endpoint listed here is either read-only or guarded on its own.
 OWNER_ENDPOINT_PREFIXES = ('static', 'auth.', 'api.', 'overview.', 'estimation.',
                            'project.', 'report.', 'followup.', 'followup_dash.',
-                           'followup_underscore.', 'followup_camel.', 'analyses.')
+                           'followup_underscore.', 'followup_camel.', 'analyses.',
+                           'actuality.')
 OWNER_ENDPOINTS = frozenset({
     'engineering.report_view',
     'engineering.technical_report_view',

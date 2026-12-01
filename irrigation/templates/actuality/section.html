@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}{{ section.title_en }} / {{ section.title_ar }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .actuality-frame iframe {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        background: #000;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="wf-page-header mb-3">
+    <h2 class="wf-title-en">{{ section.title_en }}</h2>
+    <i class="bi {{ section.icon }} wf-icon" aria-hidden="true"></i>
+    <h2 class="wf-title-ar" lang="ar">{{ section.title_ar }}</h2>
+</div>
+
+<div class="mb-3">
+    <span class="badge bg-primary"><i class="bi bi-folder"></i> {{ project.name }}</span>
+    <span class="text-muted small ms-2">{{ section.intro_en }} / <span class="ar-text" lang="ar">{{ section.intro_ar }}</span></span>
+</div>
+
+{#- One form per section, built from its field list. -#}
+<div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi {{ section.icon }}"></i> New record / سجل جديد</strong>
+        <button class="btn btn-circle btn-sm btn-success" type="button"
+                data-bs-toggle="collapse" data-bs-target="#actualityAddForm"
+                title="Add / إضافة">
+            <i class="bi bi-plus-circle"></i>
+        </button>
+    </div>
+    <div class="collapse{% if not rows %} show{% endif %}" id="actualityAddForm">
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('actuality.add', project_id=project.id, section=section.key) }}">
+                <div class="row g-2">
+                    {% for field in section.fields %}
+                    <div class="col-md-{{ field.col }}">
+                        <label class="form-label">{{ field.label_en }} / <span class="ar-text">{{ field.label_ar }}</span>{% if field.required %} *{% endif %}</label>
+                        {% if field.type == 'zone' %}
+                        <select name="{{ field.name }}" class="form-select">
+                            <option value="">— / —</option>
+                            {% for zone in zones %}
+                            <option value="{{ zone.label }}">{{ zone.label }}</option>
+                            {% endfor %}
+                        </select>
+                        {% elif field.type == 'select' %}
+                        <select name="{{ field.name }}" class="form-select">
+                            {% for option in field.options %}
+                            <option value="{{ option }}">{{ option }}</option>
+                            {% endfor %}
+                        </select>
+                        {% elif field.type == 'date' %}
+                        <input type="date" name="{{ field.name }}" class="form-control latin-number" value="{{ today }}">
+                        {% elif field.type == 'number' %}
+                        <input type="number" step="0.01" min="0" name="{{ field.name }}" class="form-control latin-number"{% if field.required %} required{% endif %}>
+                        {% elif field.type == 'url' %}
+                        <input type="url" name="{{ field.name }}" class="form-control latin-number" placeholder="https://..."{% if field.required %} required{% endif %}>
+                        {% else %}
+                        <input type="text" name="{{ field.name }}" class="form-control"{% if field.required %} required{% endif %}>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{#- Every record of the section. -#}
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-table"></i> Records / السجلات</strong>
+        <span class="badge bg-secondary">{{ rows|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        {% for column in section.columns %}
+                        <th>{{ column.label_en }}<br><span class="ar-text">{{ column.label_ar }}</span></th>
+                        {% endfor %}
+                        <th class="text-center">Action<br><span class="ar-text">إجراء</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr class="align-middle">
+                        <td>{{ row.id }}</td>
+                        {% for column in section.columns %}
+                        {% set cell = row.get(column.name) %}
+                        <td{% if column.type in ['date', 'number'] %} class="latin-number"{% endif %}>
+                            {% if column.type == 'url' and cell %}
+                            <a href="{{ cell }}" target="_blank" rel="noopener" class="latin-number">{{ cell }}</a>
+                            {% else %}
+                            {{ '' if cell is none else cell }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="text-center">
+                            <form method="POST" class="d-inline"
+                                  action="{{ url_for('actuality.delete', project_id=project.id, section=section.key, record_id=row.id) }}"
+                                  data-confirm-delete="{{ row.get(section.columns[0].name) or ('#' ~ row.id) }}"
+                                  data-confirm-delete-ar="{{ row.get(section.columns[0].name) or ('#' ~ row.id) }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger"
+                                        title="Delete / حذف">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="{{ section.columns|length + 2 }}" class="text-center text-muted py-4">
+                            Nothing recorded yet / لا يوجد سجل بعد
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if section.total %}
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="{{ section.columns|length + 2 }}" class="text-end">
+                            Total / الإجمالي: <span class="latin-number">{{ '%.2f'|format(total or 0) }}</span>
+                        </th>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+{#- The cameras are meant to be watched, not listed only. -#}
+{% if section.key == 'camera' %}
+{% set feeds = rows | selectattr('stream_url') | list %}
+{% if feeds %}
+<div class="row g-3 mt-1">
+    {% for feed in feeds %}
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong><i class="bi bi-camera-video"></i> {{ feed.get('name') }}</strong>
+                {% if feed.get('location') %}
+                <span class="text-muted small">{{ feed.get('location') }}</span>
+                {% endif %}
+            </div>
+            <div class="card-body p-0 actuality-frame">
+                <iframe src="{{ feed.get('stream_url') }}" title="{{ feed.get('name') }}"
+                        allow="autoplay; fullscreen" loading="lazy"></iframe>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

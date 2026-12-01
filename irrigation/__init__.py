@@ -7,7 +7,7 @@ from irrigation.extensions import mongo, login_manager, csrf, limiter
 from irrigation.utils.audit import log_access, log_auth
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.4.95'
+__version__ = '0.4.96'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -194,6 +194,7 @@ def create_app():
     from irrigation.report.routes import report_bp
     from irrigation.followup.routes import followup_bp
     from irrigation.analyses.routes import analyses_bp
+    from irrigation.actuality.routes import actuality_bp
     from irrigation.ops.routes import ops_bp
 
     app.register_blueprint(auth_bp)
@@ -213,6 +214,7 @@ def create_app():
     app.register_blueprint(followup_bp, url_prefix='/follow_up', name='followup_underscore')
     app.register_blueprint(followup_bp, url_prefix='/followUp', name='followup_camel')
     app.register_blueprint(analyses_bp, url_prefix='/analyses')
+    app.register_blueprint(actuality_bp, url_prefix='/actuality')
     # /healthz, /readyz and /ops/events: no prefix, no login, no project data.
     app.register_blueprint(ops_bp)
 

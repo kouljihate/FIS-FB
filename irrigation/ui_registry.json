@@ -44,6 +44,13 @@
     { "key": "report.dpa_print", "id": "11.1", "name": "Report - DPA Print", "description": "Printable DPA technical report built from project entries." },
     { "key": "report.dpa_settings", "id": "11.2", "name": "Report - DPA Settings", "description": "Report header, footer, cover and scanned documents." },
 
+    { "key": "actuality.activities", "id": "14.0", "name": "Actuality - Activities", "description": "Work carried out on the site, by date and zone." },
+    { "key": "actuality.camera", "id": "14.1", "name": "Actuality - Live Camera", "description": "Live camera feeds watching the land." },
+    { "key": "actuality.quotes", "id": "14.2", "name": "Actuality - Quotes", "description": "Quotations sent to the client, with amount and status." },
+    { "key": "actuality.suppliers", "id": "14.3", "name": "Actuality - Supplier", "description": "Suppliers the project buys plants, pipes and fertiliser from." },
+    { "key": "actuality.workers", "id": "14.4", "name": "Actuality - Worker", "description": "Workers on the site, their role and daily rate." },
+    { "key": "actuality.payments", "id": "14.5", "name": "Actuality - Payment", "description": "Payments made, to whom, by which method." },
+
     { "key": "error:404", "id": "12.0", "name": "Page Not Found", "description": "404 error page for unknown URLs." },
     { "key": "error:500", "id": "12.1", "name": "Server Error", "description": "500 error page for unexpected failures." }
   ],

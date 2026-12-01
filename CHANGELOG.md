@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.96 - 2026-12-01
+
+### Added
+- Actuality, a new main tab after Follow Up (pages 14.0-14.5), with six
+  sub-tabs: Activities, Live Camera, Quotes, Supplier, Worker and Payment.
+  Each sub-tab lists the project's records for that section, adds one from a
+  form (date, zone, status, amount, contact as the section needs) and deletes
+  one after confirmation; the money sections show their total. The records are
+  kept on the project document under `actuality`, so they survive a restart and
+  travel with the project. Live Camera also shows every saved feed embedded
+  under the list, and a Project Owner may open the whole tab.
+
 ## 0.4.95 - 2026-12-01
 
 ### Fixed
