@@ -6,7 +6,7 @@ plus one derived collection that mirrors the user interface:
 | collection | purpose |
 |---|---|
 | `user` | accounts, profile and role |
-| `project` | land, water, pipes, components, geometry hierarchy and reports |
+| `project` | farms: land, waters, the sector/zone/row/tree/visit hierarchy, network, report and elevation models |
 | `ui_registry` | every page and modal form of the UI, rebuilt from the code at start-up (see below) |
 
 Default connection: `mongodb://localhost:27017/FIS` (override with `MONGO_URI`).
@@ -70,43 +70,51 @@ starts (`irrigation/schema.py::link_owner_accounts`).
 
 ```
 project
-├── id, user_id, admin_user_id, owner_user_id, name, location, description,
-│   status, created_at
-│   (admin_user_id -> user.id of the linked Project Admin;
-│    owner_user_id -> user.id of the linked Project Owner,
-│    the account that may open the project)
-├── land
-│   ├── map            GeoJSON polygon (Land MAP)
-│   ├── kml_file       imported KML/KMZ file name
-│   ├── kml_features   parsed KML features
-│   └── documents      land/owner/other document rows
-├── water              [ {type: well|basin|reservoir|pump|canal|other,
-│                         name, lat, lng, flow_lpm, notes} ]
-├── sectors            [ Sector ]
-│   └── zones          [ Zone ]
-│       └── rows       [ Row ]
-│           └── trees  [ Tree ]
-├── network
-│   ├── pipes          [ main_pipe | second_pipe | sub_pipe | dripline ]
-│   └── components
-│       ├── valves             [ master_valve | sector_valve | zone_valve | check_valve ]
-│       ├── connectors         [ connector ]
-│       ├── reductions         [ reduction ]
-│       ├── air_removal        [ air_release ]
-│       ├── pressure_reduction [ pressure_reduction ]
-│       └── terminators        [ terminator ]
-├── reports
-│   ├── piping         last piping/engineering snapshot
-│   └── validations    [ validation result ]
-├── elevation_models   [ terrain model ]
-└── spec               project settings (owner, config, rules, tree plan,
-                       estimation (prices, items, discount, tax, roi),
-                       land_documents, water_sources)
+├── id, user_id, admin_user_id, owner_user_id, name, location
+└── farms
+    ├── map             GeoJSON polygon (Farm MAP)
+    ├── kml_file        imported KML/KMZ file name
+    ├── kml_features    parsed KML features
+    ├── documents       land/owner/other document rows
+    ├── waters          [ {type: well|basin|reservoir|pump|canal|other,
+    │                      name, lat, lng, flow_lpm, notes} ]
+    ├── sectors         [ Sector ]
+    │   └── zones       [ Zone ]
+    │       └── rows    [ Row ]
+    │           └── trees  [ Tree ]
+    │               └── visits  [ Visit ]
+    ├── network
+    │   ├── pipes          [ main_pipe | second_pipe | sub_pipe | dripline ]
+    │   └── components
+    │       ├── valves             [ master_valve | sector_valve | zone_valve | check_valve ]
+    │       ├── connectors         [ connector ]
+    │       ├── reductions         [ reduction ]
+    │       ├── air_removal        [ air_release ]
+    │       ├── pressure_reduction [ pressure_reduction ]
+    │       └── terminators        [ terminator ]
+    ├── report
+    │   ├── piping         last piping/engineering snapshot
+    │   └── validations    [ validation result ]
+    ├── elevation_models   [ terrain model ]
+    └── spec               project settings (owner, config, rules, tree plan,
+                           estimation (prices, items, discount, tax, roi),
+                           land_documents, water_sources)
 ```
 
 Child documents keep the fields the existing UI uses (`id`, `project_id`,
 `name_en`, `name_ar`, `polygon`/`geometry`, `properties`, `validated`, ...).
 They also carry an `_id` (ObjectId) so the templates can keep rendering rows.
+A tree also keeps its `visits` list.
+
+## Farms layer in the code
+
+Only the farm shape is stored: `irrigation/farms.py` wraps a document that
+still keeps its data at the top level into one farm, and `irrigation/storage.py`
+flattens the first farm onto `land`, `water`, `sectors`, `network`, `reports`,
+`spec` and `kml_*` while the application reads the project. A write through
+`mongo.db.projects` or through an embedded collection is translated back to
+`farms.0.*`. One farm exists per project today, so the pages do not show a
+farm selector.
 
 ### Indexes
 

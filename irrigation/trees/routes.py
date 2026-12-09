@@ -572,7 +572,8 @@ def tree_add(project_id):
         'variety_pct': None,
         'spacing_m': spacing_m,
         'drips_per_tree': drips_per_tree,
-        'validated': False
+        'validated': False,
+        'visits': []
     }
     mongo.db.trees.insert_one(tree)
     flash('Tree added / تمت إضافة الشجرة', 'success')
@@ -784,7 +785,8 @@ def trees_generate(project_id):
                 'spacing_m': tree_spacing,
                 'drips_per_tree': drips,
                 'offset_m': round(offset, 2),
-                'validated': False
+                'validated': False,
+                'visits': []
             }
             mongo.db.trees.insert_one(tree)
             total += 1

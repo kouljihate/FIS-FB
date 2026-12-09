@@ -7,8 +7,10 @@ Only two collections are used:
     profile (Admin / Project Admin / Project Owner), cin, photo.
 
 ``project``
-    Land map, water sources, sector -> zone -> row -> tree hierarchy,
-    pipes and components, reports and elevation models.
+    The farm layer (``farms[]``): land map and KML, water sources, the
+    sector -> zone -> row -> tree -> visit hierarchy, pipes and components,
+    the report and the elevation models.  A legacy document that still keeps
+    these fields at the top level is wrapped into one farm on start.
 
 ``ensure_schema`` creates both collections with JSON-schema validation and the
 indexes the app relies on.  It is idempotent and safe to run on every start.
@@ -18,6 +20,8 @@ from __future__ import annotations
 
 from pymongo import ASCENDING
 from pymongo.errors import CollectionInvalid, OperationFailure
+
+from irrigation import farms as farm_layer
 
 ROLES = ("Admin", "Project Admin", "Project Owner")
 
@@ -77,29 +81,17 @@ _ZONE = {
 }
 _SECTOR["properties"]["zones"] = {"bsonType": "array", "items": _ZONE}
 
-PROJECT_SCHEMA = {
+_FARM = {
     "bsonType": "object",
-    "required": ["id", "user_id", "name", "land", "water", "sectors", "network"],
+    "required": ["id"],
     "properties": {
         "id": _ID,
-        "user_id": _ID,
-        "admin_user_id": {"bsonType": ["int", "long", "null"]},
-        # Account of the landowner (Project Owner profile): the link that lets
-        # that owner see the project, even when a Project Admin created it.
-        "owner_user_id": {"bsonType": ["int", "long", "null"]},
         "name": {"bsonType": "string"},
-        "location": {"bsonType": "string"},
-        "description": {"bsonType": "string"},
-        "status": {"bsonType": "string"},
-        "land": {
-            "bsonType": "object",
-            "properties": {
-                "map": {"bsonType": ["object", "null"]},
-                "kml_file": {"bsonType": ["string", "null"]},
-                "documents": {"bsonType": "array"},
-            },
-        },
-        "water": {"bsonType": "array"},
+        "map": {"bsonType": ["object", "null"]},
+        "kml_file": {"bsonType": ["string", "null"]},
+        "kml_features": {"bsonType": "array"},
+        "documents": {"bsonType": "array"},
+        "waters": {"bsonType": "array"},
         "sectors": {"bsonType": "array", "items": _SECTOR},
         "network": {
             "bsonType": "object",
@@ -119,13 +111,29 @@ PROJECT_SCHEMA = {
                 },
             },
         },
-        "reports": {"bsonType": "object"},
+        "report": {"bsonType": "object"},
         "elevation_models": {"bsonType": "array"},
         "spec": {"bsonType": "object"},
+    },
+}
+
+PROJECT_SCHEMA = {
+    "bsonType": "object",
+    "required": ["id", "user_id", "name", "farms"],
+    "properties": {
+        "id": _ID,
+        "user_id": _ID,
+        "admin_user_id": {"bsonType": ["int", "long", "null"]},
+        # Account of the landowner (Project Owner profile): the link that lets
+        # that owner see the project, even when a Project Admin created it.
+        "owner_user_id": {"bsonType": ["int", "long", "null"]},
+        "name": {"bsonType": "string"},
+        "location": {"bsonType": "string"},
+        "description": {"bsonType": "string"},
+        "status": {"bsonType": "string"},
+        "farms": {"bsonType": "array", "items": _FARM},
         "boundary": {"bsonType": ["object", "null"]},
         "water_source": {"bsonType": "object"},
-        "kml_file": {"bsonType": ["string", "null"]},
-        "kml_features": {"bsonType": "array"},
         "created_at": {"bsonType": "date"},
     },
 }
@@ -169,12 +177,35 @@ def ensure_schema(db):
     db.project.create_index([("owner_user_id", ASCENDING)],
                             name="project_owner_account", sparse=True)
 
+    migrated = migrate_project_documents(db)
     link_owner_accounts(db)
 
     return {
         "user": db.user.count_documents({}),
         "project": db.project.count_documents({}),
+        "farms_migrated": migrated,
     }
+
+
+def migrate_project_documents(db):
+    """Wrap every legacy flat project document into its first farm.
+
+    Idempotent: a document that already has a ``farms`` array is left alone.
+    Returns the number of documents that were rewritten.
+    """
+    migrated = 0
+    for project in db.project.find({}):
+        if not farm_layer.is_legacy(project):
+            continue
+        db.project.update_one(
+            {"_id": project["_id"]},
+            {
+                "$set": {"farms": [farm_layer.farm_from_document(project)]},
+                "$unset": {key: "" for key in farm_layer.LEGACY_KEYS},
+            },
+        )
+        migrated += 1
+    return migrated
 
 
 def link_owner_accounts(db):
@@ -201,8 +232,9 @@ def link_owner_accounts(db):
         return 0
 
     linked = 0
-    for project in db.project.find({"owner_user_id": None}, {"id": 1, "spec": 1}):
-        owner_info = (project.get("spec") or {}).get("owner") or {}
+    for project in db.project.find({"owner_user_id": None}, {"id": 1, "farms": 1}):
+        farm = (project.get("farms") or [{}])[0]
+        owner_info = (farm.get("spec") or {}).get("owner") or {}
         email = str(owner_info.get("email") or "").strip().lower()
         name = str(owner_info.get("name") or "").strip().lower()
         owner_id = by_email.get(email) or by_name.get(name)

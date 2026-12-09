@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 - 2026-12-09
+
+### Added
+- a farms layer on the project document - the land map and KML, the water sources, the sector/zone/row/tree/visit hierarchy, the network, the report, the elevation models and the spec now live in project.farms[0]; trees carry a visits list (_farms.py, _trees/routes.py_, schema.py)
+
+### Changed
+- irrigation/storage.py flattens the first farm onto the old flat keys while the app reads a project and writes edits back to farms.0.*, so every page keeps working; an existing flat project document is migrated into one farm on start (schema.migrate_project_documents)
+- DATABASE.md part 2 (project) now shows the farm level and the visits level under trees, with a section on how the farm layer maps to the code
+
 ## 0.4.99 - 2026-12-09
 
 ### Fixed

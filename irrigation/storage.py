@@ -5,12 +5,16 @@ The web app was written against separate MongoDB collections (``sectors``,
 keeps only ``user`` and ``project``; every child document lives inside its
 project::
 
-    project.sectors[].zones[].rows[].trees[]
-    project.network.pipes[]          # MP / SP / ZP / dripline
-    project.network.components.*[]   # valves, connectors, reductions, ...
-    project.reports.piping
-    project.reports.validations[]
-    project.elevation_models[]
+    project.farms[0].sectors[].zones[].rows[].trees[].visits[]
+    project.farms[0].network.pipes[]          # MP / SP / ZP / dripline
+    project.farms[0].network.components.*[]   # valves, connectors, reductions, ...
+    project.farms[0].report.piping
+    project.farms[0].report.validations[]
+    project.farms[0].elevation_models[]
+
+The farm layer itself (``irrigation/farms.py``) makes a project document
+readable under the old flat names (``project['land']``, ``project['water']``
+...), so the routes keep working while the database stores ``project.farms[]``.
 
 ``EmbeddedDatabase`` keeps the PyMongo-style API the routes already use
 (``mongo.db.sectors.find(...)``, ``insert_one``, ``update_one`` ...), so the
@@ -27,6 +31,8 @@ from typing import Any, Iterable
 
 from bson import ObjectId
 from flask import g, has_app_context
+
+from irrigation import farms as farm_layer
 
 MISSING = object()
 
@@ -156,6 +162,31 @@ def _unset_path(doc: dict, path: str) -> None:
         if not isinstance(current, dict):
             return
     current.pop(parts[-1], None)
+
+
+def apply_update(target: dict, update: dict) -> bool:
+    """Apply a ``$set`` / ``$unset`` / ``$inc`` update to ``target`` in place."""
+    changed = False
+    for operator, values in update.items():
+        if operator == "$set":
+            for path, value in values.items():
+                current = _get_path(target, path)
+                if current is MISSING or current != value:
+                    _set_path(target, path, copy.deepcopy(value))
+                    changed = True
+        elif operator == "$unset":
+            for path in values:
+                _unset_path(target, path)
+                changed = True
+        elif operator == "$inc":
+            for path, amount in values.items():
+                current = _get_path(target, path)
+                base = 0 if current is MISSING else current
+                _set_path(target, path, base + amount)
+                changed = True
+        else:
+            raise NotImplementedError("Unsupported update operator: %s" % operator)
+    return changed
 
 
 def _match_value(value: Any, expected: Any) -> bool:
@@ -537,27 +568,7 @@ class EmbeddedCollection:
         return InsertManyResult(inserted)
 
     def _apply_update(self, target: dict, update: dict) -> bool:
-        changed = False
-        for operator, values in update.items():
-            if operator == "$set":
-                for path, value in values.items():
-                    current = _get_path(target, path)
-                    if current is MISSING or current != value:
-                        _set_path(target, path, copy.deepcopy(value))
-                        changed = True
-            elif operator == "$unset":
-                for path in values:
-                    _unset_path(target, path)
-                    changed = True
-            elif operator == "$inc":
-                for path, amount in values.items():
-                    current = _get_path(target, path)
-                    base = 0 if current is MISSING else current
-                    _set_path(target, path, base + amount)
-                    changed = True
-            else:
-                raise NotImplementedError("Unsupported update operator: %s" % operator)
-        return changed
+        return apply_update(target, update)
 
     def update_one(self, query, update, upsert=False, **kwargs):
         found = self._matches_in(query)
@@ -681,6 +692,126 @@ class EmbeddedCollection:
 
 
 # ---------------------------------------------------------------------------
+# Project collection (farms layer)
+# ---------------------------------------------------------------------------
+
+class ProjectCollection:
+    """The real ``project`` collection seen through the farms layer.
+
+    Reads come back with the first farm flattened onto the document, so the
+    routes keep reading ``project['land']``, ``project['water']`` and the rest.
+    Writes are translated into ``farms.0.*`` paths, and an insert without a
+    ``farms`` array is wrapped into one farm before it reaches MongoDB.
+    """
+
+    def __init__(self, storage: "EmbeddedDatabase", real):
+        self.storage = storage
+        self.real = real
+
+    # -- translates ------------------------------------------------------
+    def _stored_document(self, document: dict) -> dict:
+        doc = dict(document)
+        if doc.get("farms"):
+            return doc
+        farm = farm_layer.farm_from_document(doc)
+        for key in farm_layer.LEGACY_KEYS:
+            doc.pop(key, None)
+        doc["farms"] = [farm]
+        return doc
+
+    def _stored_update(self, update: dict) -> dict:
+        stored: dict = {}
+        for operator, values in update.items():
+            target = stored.setdefault(operator, {})
+            if operator not in ("$set", "$unset"):
+                target.update(values)
+                continue
+            for path, value in values.items():
+                if path == "land":
+                    if operator == "$set" and isinstance(value, dict):
+                        for key in farm_layer.LAND_FIELDS:
+                            if key in value:
+                                target["farms.0." + key] = value[key]
+                    elif operator == "$unset":
+                        for key in farm_layer.LAND_FIELDS:
+                            target["farms.0." + key] = ""
+                    continue
+                new_path = farm_layer.stored_path(path)
+                if new_path:
+                    target[new_path] = value
+        return {operator: values for operator, values in stored.items() if values}
+
+    def _sync_cache(self, query, update):
+        """Keep the request's loaded document in step with a direct write."""
+        pid = (query or {}).get("id")
+        if not isinstance(pid, int):
+            return
+        entry = _request_cache().get(pid)
+        if not entry or not entry.get("doc"):
+            return
+        if apply_update(entry["doc"], update):
+            entry["dirty"] = True
+
+    # -- reads -----------------------------------------------------------
+    def find(self, query=None, projection=None, **kwargs):
+        docs = list(self.real.find(query or {}, projection, **kwargs))
+        if projection:
+            return EmbeddedCursor(docs)
+        return EmbeddedCursor([farm_layer.flatten(doc) for doc in docs])
+
+    def find_one(self, query=None, projection=None, **kwargs):
+        doc = self.real.find_one(query or {}, projection, **kwargs)
+        if doc is None or projection:
+            return doc
+        return farm_layer.flatten(doc)
+
+    def count_documents(self, query=None, **kwargs):
+        return self.real.count_documents(query or {}, **kwargs)
+
+    def estimated_document_count(self, **kwargs):
+        return self.real.estimated_document_count(**kwargs)
+
+    def distinct(self, key, query=None, **kwargs):
+        return self.real.distinct(key, query or {}, **kwargs)
+
+    # -- writes ----------------------------------------------------------
+    def insert_one(self, document, **kwargs):
+        return self.real.insert_one(self._stored_document(document), **kwargs)
+
+    def insert_many(self, documents, **kwargs):
+        return self.real.insert_many([self._stored_document(doc) for doc in documents], **kwargs)
+
+    def update_one(self, query, update, upsert=False, **kwargs):
+        result = self.real.update_one(query, self._stored_update(update), upsert=upsert, **kwargs)
+        self._sync_cache(query, update)
+        return result
+
+    def update_many(self, query, update, upsert=False, **kwargs):
+        result = self.real.update_many(query, self._stored_update(update), upsert=upsert, **kwargs)
+        self._sync_cache(query, update)
+        return result
+
+    def replace_one(self, query, replacement, upsert=False, **kwargs):
+        return self.real.replace_one(query, self._stored_document(replacement), upsert=upsert, **kwargs)
+
+    def find_one_and_update(self, query, update, upsert=False, **kwargs):
+        doc = self.find_one(query)
+        if doc is not None:
+            self.update_one(query, update, upsert=upsert)
+            return self.find_one(query)
+        if upsert:
+            self.update_one(query, update, upsert=True)
+            return self.find_one(query)
+        return None
+
+    def delete_one(self, query, **kwargs):
+        return self.real.delete_one(query, **kwargs)
+
+    def delete_many(self, query, **kwargs):
+        return self.real.delete_many(query, **kwargs)
+
+
+# ---------------------------------------------------------------------------
 # Database wrapper
 # ---------------------------------------------------------------------------
 
@@ -688,6 +819,7 @@ class EmbeddedDatabase:
     def __init__(self, real):
         object.__setattr__(self, "real", real)
         object.__setattr__(self, "_collections", {})
+        object.__setattr__(self, "_project_collection", None)
 
     # PyMongo database-like access
     def __getattr__(self, name: str):
@@ -702,6 +834,11 @@ class EmbeddedDatabase:
                 collections[name] = EmbeddedCollection(self, name)
             return collections[name]
         real_name = REAL_ALIASES.get(name, name)
+        if real_name == "project":
+            if object.__getattribute__(self, "_project_collection") is None:
+                object.__setattr__(self, "_project_collection",
+                                   ProjectCollection(self, self.real[real_name]))
+            return object.__getattribute__(self, "_project_collection")
         return self.real[real_name]
 
     @property
@@ -716,6 +853,10 @@ class EmbeddedDatabase:
         if entry is None:
             doc = self.real["project"].find_one({"id": project_id})
             entry = {"doc": doc, "dirty": False}
+            if doc is not None:
+                if farm_layer.migrate(doc):
+                    entry["dirty"] = True
+                farm_layer.flatten(doc)
             cache[project_id] = entry
         return entry
 
@@ -734,14 +875,14 @@ class EmbeddedDatabase:
                 if not entry.get("dirty") or not entry.get("doc"):
                     continue
                 doc = entry["doc"]
-                payload = {}
-                for key in ("sectors", "network", "reports", "elevation_models", "network_elements"):
-                    if key in doc:
-                        payload[key] = doc[key]
-                if not payload:
-                    continue
+                payload = {"farms": [farm_layer.rebuild(doc)]}
+                # The flat keys only exist in memory; the document keeps farms.
+                legacy = {key: "" for key in farm_layer.LEGACY_KEYS if key in doc}
+                update = {"$set": payload}
+                if legacy:
+                    update["$unset"] = legacy
                 try:
-                    self.real["project"].update_one({"_id": doc["_id"]}, {"$set": payload})
+                    self.real["project"].update_one({"_id": doc["_id"]}, update)
                 except Exception:
                     # Do not silently lose the request's work: log the failure
                     # and let the teardown surface it.
