@@ -466,6 +466,7 @@ function syncEmptyMapFilters() {
             });
         if (visibleButtons.length < 2) divider.remove();
     }
+    applyAllGeometryFilters();
 }
 
 window.syncEmptyMapFilters = syncEmptyMapFilters;
@@ -574,12 +575,87 @@ function applyGeometryFilter(key, show) {
     }
 }
 
-function applyAllGeometryFilters() {
-    // Fast path: pages without the widget (or with every filter on) keep all layers.
-    if (FILTER_CATEGORIES.every(function(category) { return filterState[category.key]; })) return;
-    FILTER_CATEGORIES.forEach(function(category) {
-        applyGeometryFilter(category.key, filterState[category.key]);
+// The buttons the page actually shows in its map widget (elevation is a
+// heatmap toggle, not a map category). Used to recognise "everything off".
+function widgetFilterKeys() {
+    const keys = [];
+    const buttons = document.querySelectorAll('.map-filter-button[data-filter-key]');
+    Array.prototype.forEach.call(buttons, function(button) {
+        const key = button.dataset.filterKey;
+        if (key && key !== 'elevation' && keys.indexOf(key) === -1) keys.push(key);
     });
+    return keys;
+}
+
+function fittingFilterKey(key) {
+    return (currentComponentFilters || []).some(function(item) {
+        return item.key === key;
+    });
+}
+
+function allWidgetFiltersOff() {
+    const keys = widgetFilterKeys();
+    if (!keys.length) return false;
+    return keys.every(function(key) {
+        return fittingFilterKey(key)
+            ? componentFilterState[key] === false
+            : filterState[key] === false;
+    });
+}
+
+// KML overlays and any other type without a filter category are not tied to a
+// button. They are hidden together with the buttons when nothing is selected,
+// and brought back as soon as one category is switched on again.
+function setUnfilteredFeaturesVisible(show) {
+    if (!map || !featureLayer) return;
+    featureLayer.eachLayer(function(layer) {
+        if (!layer.feature) return;
+        if (featureFilterKey(layer.feature.properties) !== null) return;
+        if (show) {
+            if (!map.hasLayer(layer)) layer.addTo(map);
+        } else if (map.hasLayer(layer)) {
+            if (layer.isPopupOpen && layer.isPopupOpen()) map.closePopup();
+            map.removeLayer(layer);
+        }
+    });
+}
+
+function hideAllMapLabels() {
+    if (!map) return;
+    if (labelLayers) {
+        Object.keys(labelLayers).forEach(function(type) {
+            if (map.hasLayer(labelLayers[type])) map.removeLayer(labelLayers[type]);
+        });
+    }
+    // A selected feature keeps a separate label that is not in a group.
+    selectionLabels.forEach(function(marker) {
+        if (map.hasLayer(marker)) map.removeLayer(marker);
+    });
+    selectionLabels.clear();
+}
+
+function restoreSelectedLabels() {
+    if (!map || !featureLayer) return;
+    featureLayer.eachLayer(function(layer) {
+        const properties = layer.feature && layer.feature.properties;
+        if (!properties || !layer._geometrySelected || !map.hasLayer(layer)) return;
+        applySelectionFeedback(layer, properties, true);
+    });
+}
+
+function applyAllGeometryFilters() {
+    const allOff = allWidgetFiltersOff();
+    // Fast path: pages without the widget (or with every filter on) keep all layers.
+    if (!allOff && FILTER_CATEGORIES.every(function(category) { return filterState[category.key]; })) return;
+    FILTER_CATEGORIES.forEach(function(category) {
+        applyGeometryFilter(category.key, !allOff && filterState[category.key]);
+    });
+    setUnfilteredFeaturesVisible(!allOff);
+    if (allOff) {
+        hideAllMapLabels();
+    } else {
+        restoreSelectedLabels();
+    }
 }
 
 // ---------- Optional component (valve / fitting) filter ----------
@@ -701,10 +777,10 @@ function setupMapFilterWidget(targetMap, filterKeys, componentCategories, listen
                 if (visible && lazyGeometry) {
                     loadFilterCategory(category, button).then(function() {
                         // The user may have switched it off again while loading.
-                        applyGeometryFilter(category.key, filterState[category.key] !== false);
+                        applyAllGeometryFilters();
                     });
                 } else {
-                    applyGeometryFilter(category.key, visible);
+                    applyAllGeometryFilters();
                 }
             });
         }
@@ -733,9 +809,11 @@ function setupMapFilterWidget(targetMap, filterKeys, componentCategories, listen
                     loadFilterCategory(category, button).then(function() {
                         // The user may have switched it off again while loading.
                         applyComponentFilter(category, componentFilterState[category.key] !== false);
+                        applyAllGeometryFilters();
                     });
                 } else {
                     applyComponentFilter(category, visible);
+                    applyAllGeometryFilters();
                 }
             });
         });

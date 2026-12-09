@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.99 - 2026-12-09
+
+### Fixed
+- Pipes -> Second Pipe (page 5.1): when every map filter button is off, KML overlay lines and selected labels are hidden too, so the map card is empty.
+
 ## 0.4.98 - 2026-12-09
 
 ### Fixed
