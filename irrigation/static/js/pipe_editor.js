@@ -246,6 +246,15 @@
             });
         }
 
+        // The map card must not keep a label for a pipe that is gone: drop its
+        // labels and, once a category is empty, its filter button (page 5.1).
+        if (typeof window.removeMapFeatureLabels === 'function') {
+            window.removeMapFeatureLabels(ids);
+        }
+        if (typeof window.syncEmptyMapFilters === 'function') {
+            window.syncEmptyMapFilters();
+        }
+
         const selectAll = el('selectAllPipes');
         if (selectAll) selectAll.checked = false;
 

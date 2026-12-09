@@ -399,7 +399,99 @@ function addGeometryFeatures(data) {
     styleSectorScope();
     syncTreeLabels();
     findBoundaryLayer();
+    syncEmptyMapFilters();
 }
+
+// Count the features one filter category still holds on the map.
+function filterCategoryFeatureCount(category) {
+    if (!category || !featureLayer) return 0;
+    let count = 0;
+    featureLayer.eachLayer(function(layer) {
+        const type = layer.feature && layer.feature.properties
+            ? layer.feature.properties.type : '';
+        if (type && category.types.indexOf(type) !== -1) count += 1;
+    });
+    return count;
+}
+
+// Drop every label that belongs to a category with no geometry left.
+function removeCategoryLabels(category) {
+    if (!category) return;
+    category.types.forEach(function(type) {
+        if (labelLayers && labelLayers[type]) {
+            labelLayers[type].clearLayers();
+            if (map && map.hasLayer(labelLayers[type])) map.removeLayer(labelLayers[type]);
+        }
+        featureLabelMarkers.forEach(function(marker, key) {
+            if (key.indexOf(type + ':') === 0) {
+                if (marker && typeof marker.remove === 'function') marker.remove();
+                featureLabelMarkers.delete(key);
+                selectionLabels.delete(key);
+                treeLabelMarkers.delete(key);
+                treeLabelSources.delete(key);
+            }
+        });
+    });
+}
+
+// Remove the filter button of every category that has no element left, so the
+// map card never keeps a label for something that is no longer drawn (page 5.1
+// kept "SP" after the last second pipe was deleted). Categories that an
+// on-demand map has not loaded yet are left alone: they may still have data.
+function syncEmptyMapFilters() {
+    if (!map || !featureLayer) return;
+    const buttons = document.querySelectorAll('.map-filter-button[data-filter-key]');
+    Array.prototype.forEach.call(buttons, function(button) {
+        const key = button.dataset.filterKey;
+        if (key === 'elevation' || key === 'boundary') return;
+        const category = filterCategoryFor(key);
+        if (!category) return;   // a fitting category owns its own button state
+        if ((currentComponentFilters || []).some(function(item) { return item.key === key; })) return;
+        if (lazyGeometry && !category.types.some(function(type) {
+            return loadedFeatureTypes.has(type);
+        })) return;
+        if (filterCategoryFeatureCount(category) > 0) return;
+        filterState[key] = false;
+        applyGeometryFilter(key, false);
+        removeCategoryLabels(category);
+        if (button.parentNode) button.parentNode.removeChild(button);
+    });
+    // An empty group leaves its divider behind; take it away too.
+    const widget = document.querySelector('.map-filter-widget');
+    const divider = widget && widget.querySelector('.map-filter-divider');
+    if (widget && divider) {
+        const visibleButtons = Array.prototype.filter.call(
+            widget.querySelectorAll('.map-filter-button'), function(button) {
+                return button.dataset.filterKey !== 'elevation';
+            });
+        if (visibleButtons.length < 2) divider.remove();
+    }
+}
+
+window.syncEmptyMapFilters = syncEmptyMapFilters;
+
+// Remove the labels that belong to features deleted without reloading the page.
+window.removeMapFeatureLabels = function(ids) {
+    const idSet = {};
+    (ids || []).forEach(function(id) { idSet[String(id)] = true; });
+    function drop(key) {
+        const id = key.indexOf(':') !== -1 ? key.split(':')[1] : key;
+        if (!idSet[id]) return false;
+        const marker = featureLabelMarkers.get(key) || selectionLabels.get(key) || treeLabelMarkers.get(key);
+        if (marker && typeof marker.remove === 'function') marker.remove();
+        featureLabelMarkers.delete(key);
+        selectionLabels.delete(key);
+        treeLabelMarkers.delete(key);
+        return true;
+    }
+    Array.from(featureLabelMarkers.keys()).forEach(drop);
+    Array.from(selectionLabels.keys()).forEach(drop);
+    Array.from(treeLabelMarkers.keys()).forEach(drop);
+    Array.from(treeLabelSources.keys()).forEach(function(key) {
+        const id = key.indexOf(':') !== -1 ? key.split(':')[1] : key;
+        if (idSet[id]) treeLabelSources.delete(key);
+    });
+};
 
 function categoryIsLoaded(category) {
     if (!category) return true;

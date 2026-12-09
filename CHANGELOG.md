@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.98 - 2026-12-09
+
+### Fixed
+- Pipes -> Second Pipe (page 5.1): removing the last second pipe left the SP
+  label in the map card. A filter label now goes away with the last element of
+  its category, and any map labels of the removed pipes are dropped too.
+
 ## 0.4.97 - 2026-12-01
 
 ### Changed
