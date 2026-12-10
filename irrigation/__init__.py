@@ -7,7 +7,7 @@ from irrigation.extensions import mongo, login_manager, csrf, limiter
 from irrigation.utils.audit import log_access, log_auth
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.5.0'
+__version__ = '0.5.1'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

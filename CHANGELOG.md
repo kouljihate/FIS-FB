@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 - 2026-12-10
+
+### Added
+- a warning when a trunk leg cannot follow a boundary, and a warning when the land outline is more than 500 m from the trunk
+
+### Changed
+- Main Pipe (page 5.0) - each trunk leg from the well to the basin, and from the basin to a sector entry, now takes the shortest path along the sector boundaries instead of a straight line
+- MP-4 rule text (AI report, page alert and Auto Generate text, EN and AR) now says the Main Pipe runs through the sector boundaries
+
 ## 0.5.0 - 2026-12-09
 
 ### Added

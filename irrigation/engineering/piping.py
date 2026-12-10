@@ -25,6 +25,7 @@ The generator:
 
 Public entry point: :func:`generate_piping_structure`.
 """
+import heapq
 import math
 from datetime import datetime
 from collections import defaultdict
@@ -150,6 +151,7 @@ class _PipeNetwork:
         self.land_poly = None
         self.main_border_legs = 0
         self.main_moved_vertices = 0
+        self.main_off_boundary_legs = 0
 
     # -- nodes ------------------------------------------------------------
     def add_node(self, x, y, kind, sector_id=None, zone_id=None, z=None):
@@ -744,6 +746,24 @@ def generate_piping_structure(project_id, project=None, options=None):
         project_id, net, unproj, valve_elements, reduction_specs,
         air_element, extra_elements, scope=scope)
 
+    if getattr(net, 'main_land_mismatch', False):
+        warnings.append(
+            'The land outline is far from the sectors, so the Main Pipe was '
+            'kept at the sectors and not pulled onto the land border — redraw '
+            'the land boundary (MP-6) / '
+            'حدود الأرض بعيدة عن القطاعات، لذلك بقي الأنبوب الرئيسي عند '
+            'القطاعات ولم يُسحب إلى حدود الأرض — أعد رسم حدود الأرض (MP-6)')
+
+    # MP-4: a leg between two sectors that do not touch cannot follow a
+    # boundary, so it stays a straight line and the report says so.
+    if getattr(net, 'main_off_boundary_legs', 0):
+        warnings.append(
+            '%d main-pipe leg(s) had no sector boundary to follow (the sectors '
+            'do not touch) and are drawn straight (MP-4) / '
+            '%d قطعة من الأنبوب الرئيسي لم تجد حدّ قطاع تسير عليه (القطاعات '
+            'غير متلاصقة) فرُسمت مستقيمة (MP-4)'
+            % (net.main_off_boundary_legs, net.main_off_boundary_legs))
+
     # MP-6: the generator never lets the Main Pipe leave the land; a leg that
     # would have crossed outside followed the land border instead.
     if getattr(net, 'main_border_legs', 0):
@@ -963,6 +983,43 @@ class _BoundaryGraph:
         self.edges.append((i, j, length))
         self.adj[i].append((j, ei))
         self.adj[j].append((i, ei))
+
+    def shortest_path(self, start, goal):
+        """Node indices from ``start`` to ``goal`` along the boundary edges.
+
+        The path follows the sector outlines, so a pipe routed with it runs on
+        the borders between the sectors and not across the blocks.  Returns
+        ``None`` when the two nodes are not connected (sector rings that do not
+        touch each other).
+        """
+        if start == goal:
+            return [start]
+        dist = {start: 0.0}
+        prev = {}
+        done = set()
+        heap = [(0.0, start)]
+        while heap:
+            length, i = heapq.heappop(heap)
+            if i in done:
+                continue
+            done.add(i)
+            if i == goal:
+                break
+            for j, ei in self.adj[i]:
+                if j in done:
+                    continue
+                nd = length + self.edges[ei][2]
+                if nd < dist.get(j, float('inf')) - 1e-9:
+                    dist[j] = nd
+                    prev[j] = i
+                    heapq.heappush(heap, (nd, j))
+        if goal not in done:
+            return None
+        path = [goal]
+        while path[-1] != start:
+            path.append(prev[path[-1]])
+        path.reverse()
+        return path
 
 
 def _nearest_ring_vertex(ring, pt):
@@ -1277,9 +1334,10 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
 
     The trunk leaves the source towards the closest entry and then serves
     the remaining sectors in order of bearing — a smooth sweep around the
-    water source instead of a tree over every boundary vertex.  The sweep is
-    drawn straight between entries, and the whole spine is stored as a single
-    Main Pipe element (MP-5).
+    water source instead of a tree over every boundary vertex.  Each leg
+    between two entries follows the sector boundaries, so the Main Pipe runs
+    through the borders that separate the sectors, and the whole spine is
+    stored as a single Main Pipe element (MP-5).
 
     The spine visits every sector entry, so no sector is left without a
     feed.  When ``main_only`` is set, only that main spine is built (no zone
@@ -1409,20 +1467,35 @@ def _build_boundary_network(net, source_id, sectors, zones, proj,
     # The trunk starts at the water source (MP-2 / MP-3)...
     net.add_edge(source_id, net_of(src_idx), 'mp', 'main_pipe',
                  config['main_max_velocity_mps'], MAIN_MIN_DIAMETER_MM)
-    # ...then serves every sector in sweep order, drawn straight between
-    # the two entries for the shortest, smoothest trunk (Pipes -> Adjust
-    # can still snap it onto the sector boundaries afterwards).
+    spine_coords = [net._pt(source_id), net._pt(net_of(src_idx))]
+    net.main_off_boundary_legs = 0
+    # ...then serves every sector in sweep order.  Each leg runs THROUGH the
+    # sector boundaries (MP-4): it follows the shortest path on the
+    # sector-boundary graph, so the Main Pipe travels on the border lines
+    # between the sectors instead of cutting straight across the blocks.
     for u, v in zip(terminals, terminals[1:]):
         if u == v:
             continue
+        path_idx = graph.shortest_path(u, v)
+        if path_idx:
+            coords = [(graph.nodes[k][0], graph.nodes[k][1]) for k in path_idx]
+        else:
+            # Sectors that do not touch: keep the leg straight and report it.
+            coords = None
+            net.main_off_boundary_legs += 1
         net.add_edge(net_of(u), net_of(v), 'mp', 'main_pipe',
-                     config['main_max_velocity_mps'], MAIN_MIN_DIAMETER_MM)
+                     config['main_max_velocity_mps'], MAIN_MIN_DIAMETER_MM,
+                     coords=coords)
+        for point in (coords[1:] if coords else [net._pt(net_of(v))]):
+            point = (float(point[0]), float(point[1]))
+            if _dist(spine_coords[-1], point) > 1e-6:
+                spine_coords.append(point)
 
     # MP-5: one land, one Main Pipe.  Keep the trunk vertices in order
-    # (water source -> entry of every sector) so the whole spine is stored as
-    # a single Main Pipe element rather than one element per leg.
-    net.main_spine_coords = [net._pt(source_id)] + [net._pt(net_of(i))
-                                                    for i in terminals]
+    # (water source -> entry of every sector, along the sector boundaries) so
+    # the whole spine is stored as a single Main Pipe element rather than one
+    # element per leg.
+    net.main_spine_coords = spine_coords
 
     # --- sector entries: MP directly (high) or branch pipe (low) ---
     sector_nodes = []
@@ -1749,6 +1822,14 @@ def _insert_elements(project_id, net, unproj, valve_elements,
                 emit_pipe(e)
             return
         land = getattr(net, 'land_poly', None)
+        if land is not None:
+            # A land outline that sits far from the sectors (an old placeholder
+            # boundary, for example) cannot hold the trunk: pulling every point
+            # onto it would flatten the Main Pipe to one point.  Keep the trunk
+            # where the sectors are and report the mismatch instead.
+            if land.distance(LineString(spine)) > 500.0:
+                net.main_land_mismatch = True
+                land = None
         if land is not None:
             # MP-6: the trunk never leaves the land; a leg that would have
             # crossed outside follows the land border instead.

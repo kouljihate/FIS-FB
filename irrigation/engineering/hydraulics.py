@@ -84,9 +84,14 @@ MAIN_PIPE_RULES = {
         'required': True,
         'description_en': ('MP1 reaches the entry of every sector, entering each '
                            'one at its highest boundary point so no sector is '
-                           'left without a feed.'),
+                           'left without a feed. Between two sectors it runs '
+                           'through their boundaries: it follows the border '
+                           'lines that separate the sectors instead of '
+                           'crossing the blocks.'),
         'description_ar': ('يصل MP1 إلى مدخل كل قطاع، ويدخل كل قطاع عند أعلى نقطة '
-                           'على حدوده حتى لا يبقى أي قطاع دون تغذية.'),
+                           'على حدوده حتى لا يبقى أي قطاع دون تغذية. وبين كل '
+                           'قطاعين يسير عبر حدودهما: يتبع خطوط الحدود التي '
+                           'تفصل القطاعات بدلاً من عبور مساحاتها.'),
     },
     'MP-5': {
         'id': 'MP-5',
