@@ -44,6 +44,33 @@ def build_envelope(event_type, payload=None, *, project_id=None, actor_id=None,
     }
 
 
+def describe_database(uri: str | None, label: str | None = None) -> dict:
+    """Say which MongoDB an event came from, without leaking credentials.
+
+    The same app runs against the local ``mongo`` container and against a cloud
+    cluster (MongoDB Atlas).  Every event carries this description so one
+    consumer can tell the two streams apart.
+
+    ``label`` comes from ``MONGO_LABEL``; when empty it is detected: a loopback
+    or ``mongo`` host is ``local``, anything else is ``cloud``.
+    """
+    host = ""
+    name = ""
+    if uri:
+        rest = uri.split("://", 1)[-1]
+        if "@" in rest:
+            _credentials, rest = rest.rsplit("@", 1)
+        netloc, _, path = rest.partition("/")
+        host = netloc.split("?", 1)[0]
+        name = path.split("?", 1)[0]
+    if not label:
+        bare = host.split(":", 1)[0]
+        local = (bare in ("", "localhost", "127.0.0.1", "mongo", "host.docker.internal")
+                 or bare.startswith("192.168.") or bare.startswith("10."))
+        label = "local" if local else "cloud"
+    return {"label": label, "host": host, "name": name}
+
+
 def mask_url(url: str) -> str:
     """``amqp://user:secret@host`` -> ``amqp://user:***@host`` (for logs)."""
     if not url:
@@ -62,10 +89,13 @@ class Publisher:
     """Bounded, thread-backed publisher with lazy connect and reconnect."""
 
     def __init__(self, url, exchange, *, service="fis-web", max_queue=2000,
-                 connect_timeout=3.0, retry_delay=1.0, max_attempts=3):
+                 connect_timeout=3.0, retry_delay=1.0, max_attempts=3,
+                 database=None):
         self.url = url
         self.exchange = exchange
         self.service = service
+        #: ``{"label": "local"|"cloud", "host": ..., "name": ...}``.
+        self.database = database or describe_database(None)
         self._queue: "queue.Queue[dict | None]" = queue.Queue(maxsize=max_queue)
         self._connect_timeout = connect_timeout
         self._retry_delay = retry_delay
@@ -158,6 +188,9 @@ class Publisher:
     def _deliver(self, envelope):
         import pika
 
+        if not envelope.get("database"):
+            # Which MongoDB this change was committed to (local or cloud).
+            envelope["database"] = dict(self.database)
         body = json.dumps(envelope, ensure_ascii=False, default=str).encode("utf-8")
         properties = pika.BasicProperties(
             content_type="application/json",
@@ -221,6 +254,7 @@ class Publisher:
             "enabled": True,
             "exchange": self.exchange,
             "broker": mask_url(self.url),
+            "database": dict(self.database),
             "connected": self.connected,
             "queued": self._queue.qsize(),
             "published": self.published,

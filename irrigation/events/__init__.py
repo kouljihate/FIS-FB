@@ -18,11 +18,13 @@ import threading
 from flask import current_app, g, has_app_context, has_request_context
 
 from irrigation.events import catalog
-from irrigation.events.bus import ENVELOPE_VERSION, Publisher, build_envelope, mask_url
+from irrigation.events.bus import (ENVELOPE_VERSION, Publisher, build_envelope,
+                                   describe_database, mask_url)
 
 __all__ = [
     "catalog", "emit", "flush", "publish", "init_events", "shutdown",
     "publisher", "status", "build_envelope", "Publisher", "ENVELOPE_VERSION",
+    "describe_database",
 ]
 
 log = logging.getLogger(__name__)
@@ -43,16 +45,21 @@ def init_events(app):
     with _lock:
         if _publisher is not None:
             return _publisher
+        database = describe_database(app.config.get("MONGO_URI"),
+                                     app.config.get("MONGO_LABEL"))
         _publisher = Publisher(
             app.config.get("RABBITMQ_URL"),
             app.config.get("EVENTS_EXCHANGE") or "fis.events",
             service=app.config.get("SERVICE_NAME") or "fis-web",
             max_queue=int(app.config.get("EVENTS_QUEUE_MAX") or 2000),
             connect_timeout=float(app.config.get("EVENTS_CONNECT_TIMEOUT") or 3),
+            database=database,
         ).start()
-        app.logger.info("Domain events enabled -> %s (exchange=%s, service=%s)",
+        app.logger.info("Domain events enabled -> %s (exchange=%s, service=%s, "
+                        "database=%s/%s)",
                         mask_url(app.config.get("RABBITMQ_URL")),
-                        _publisher.exchange, _publisher.service)
+                        _publisher.exchange, _publisher.service,
+                        database.get("label"), database.get("host"))
     return _publisher
 
 

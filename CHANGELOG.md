@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.4 - 2026-12-10
+
+### Added
+- every successful write request publishes a domain event (irrigation/events/autowire.py), so no route is left without an event
+- MONGO_LABEL and a database description in every event and in /readyz, so events from the local MongoDB and from MongoDB Atlas can be told apart
+
+### Changed
+- the storage layer marks a committed write, so a form that only shows an error publishes no event
+- .env.example documents RABBITMQ_URL and MONGO_LABEL
+
 ## 0.5.3 - 2026-12-10
 
 ### Changed

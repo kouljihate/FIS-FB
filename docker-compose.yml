@@ -21,6 +21,9 @@ x-app-environment: &app-environment
   # The `mongo` container below, unless MONGO_URI is set in .env (e.g. a cloud
   # MongoDB Atlas cluster).
   MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/FIS}
+  # Written into every event so the audit stream tells local from cloud.
+  # Empty = detect from MONGO_URI (loopback is 'local', otherwise 'cloud').
+  MONGO_LABEL: ${MONGO_LABEL:-}
   RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-fis}:${RABBITMQ_DEFAULT_PASS:-fis}@rabbitmq:5672/%2F
   # --- session / security ---
   # A fixed key is mandatory with more than one worker: sessions signed by one

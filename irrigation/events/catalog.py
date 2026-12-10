@@ -30,6 +30,17 @@ PIPING_GENERATED = "piping.generated"
 # --- engineering ---------------------------------------------------------- #
 VALIDATION_COMPLETED = "validation.completed"
 
+# --- derived by irrigation/events/autowire.py ------------------------------
+# Every other state-changing route publishes ``<family>.<past tense>``
+# automatically, e.g. ``trees.generated``, ``components.removed``,
+# ``estimation.updated``.  Those types are not listed one by one: the family is
+# the Flask blueprint that made the change, so a new route is covered at once.
+AUTO_FAMILIES = (
+    "analyses", "components", "engineering", "estimation", "followup",
+    "geometry", "hydrology", "overview", "project", "report", "trees",
+    "water",
+)
+
 #: type -> human description.  Also the source of truth for what the
 #: documentation lists, so a new event never documents itself twice.
 CATALOG = {
@@ -43,14 +54,17 @@ CATALOG = {
     VALIDATION_COMPLETED: "The engineering validation ran and produced a status.",
 }
 
-ALL = tuple(CATALOG)
+ALL = tuple(CATALOG) + AUTO_FAMILIES
 
 #: Routing-key filters a consumer can bind to.  ``#`` matches everything.
 ALL_TOPICS = "#"
 
 
 def known(event_type: str) -> bool:
-    return event_type in CATALOG
+    """True for a catalogued event or an automatically derived one."""
+    if event_type in CATALOG:
+        return True
+    return event_type.partition(".")[0] in AUTO_FAMILIES
 
 
 def family(event_type: str) -> str:

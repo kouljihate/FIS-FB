@@ -1,7 +1,9 @@
 # FIS microservices architecture
 
 Status: **phase 0 (containers), phase 1 (event messaging + audit service) and the
-security phase (nginx TLS terminator) are in place**.
+security phase (nginx TLS terminator) are in place**. Events are now published
+on **every** state-changing request, not only on the eight hand-instrumented
+routes (see section 3.1).
 The application still runs as one Flask monolith; it now ships as a container
 image, publishes domain events to RabbitMQ, and one consumer already runs as a
 separate process. This document is the map for the extraction that follows.
@@ -150,11 +152,40 @@ Rules:
 | `piping.generated` | `hydrology.piping_generate` | scope, counts, options |
 | `validation.completed` | `engineering.run_validation` | status, passes, warnings, failures |
 
+### 3.1 Events everywhere
+
+`irrigation/events/autowire.py` publishes one event for **every** successful
+`POST` / `PUT` / `PATCH` / `DELETE` request, so a consumer sees every change and
+no route has to be instrumented by hand:
+
+* `after_request` remembers the endpoint; the teardown hook registered before
+  `install_storage` publishes after the embedded-project flush.
+* Only requests that really committed a write publish (`storage.mark_written`),
+  so an invalid form that re-renders publishes nothing.
+* The type is `<family>.<past tense>` derived from the Flask endpoint:
+  `trees.trees_generate` -> `trees.generated`, `water.valves_remove` ->
+  `valves.removed`. The eight rich events above are skipped to avoid a
+  duplicate.
+* Payload: `{endpoint, action, method}`; `project_id` comes from the URL.
+* The session and probe blueprints (`auth`, `ops`) are excluded: they are
+  security-audited by `irrigation/utils/audit.py`, not domain changes.
+
+Every envelope carries the database it was committed to, so one consumer can
+tell the local MongoDB from MongoDB Atlas:
+
+```json
+"database": {"label": "cloud", "host": "cluster0.xxxxx.mongodb.net", "name": "FIS"}
+```
+
+`label` is `MONGO_LABEL` when set; otherwise it is detected (`local` for a
+loopback / `mongo` host, `cloud` otherwise). The same description is served by
+`/readyz`, next to the publisher state.
+
 Consumers:
 
 | Queue | Service | Handlers |
 |---|---|---|
-| `fis.audit` (binds `#`) | audit service (`worker`) | `audit()` → `event_log` |
+| `fis.audit` (binds `#`) | audit service (`worker`) | `audit()` → `event_log` (all events, local and cloud) |
 | `fis.audit.dlq` | – | failed messages, inspected manually |
 
 `GET /ops/events?limit=25&project_id=1` (admin only) returns the audited stream,

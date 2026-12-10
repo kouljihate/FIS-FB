@@ -33,13 +33,17 @@ def readyz():
     so the broker is a *check*, not a gate; MongoDB is the gate.
     """
     from irrigation import database_ready
+    from irrigation.events import describe_database
     from irrigation.events import status as events_status
 
     database_ok = bool(database_ready())
     events = events_status()
+    database = describe_database(current_app.config.get("MONGO_URI"),
+                                 current_app.config.get("MONGO_LABEL"))
     return jsonify({
         "status": "ready" if database_ok else "degraded",
         "service": _service(),
+        "database": database,
         "checks": {
             "mongo": {"ok": database_ok},
             "events": events,

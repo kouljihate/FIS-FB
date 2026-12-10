@@ -7,7 +7,7 @@ from irrigation.extensions import mongo, login_manager, csrf, limiter
 from irrigation.utils.audit import log_access, log_auth
 from irrigation.utils.logger import setup_logging
 
-__version__ = '0.5.3'
+__version__ = '0.5.4'
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -144,6 +144,11 @@ def create_app():
     @app.teardown_appcontext
     def _publish_domain_events(_exc):
         flush_domain_events()
+
+    # A domain event for *every* state-changing request: the routes that do not
+    # call emit() themselves are covered here, after their write is flushed.
+    from irrigation.events.autowire import install_auto_events
+    install_auto_events(app)
 
     # The new model stores everything in two collections (user / project).
     # Wrap mongo.db so existing collection-style queries keep working.

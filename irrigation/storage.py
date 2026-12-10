@@ -70,6 +70,17 @@ _PROCESS_CACHE: dict[int, dict] = {}
 _PROCESS_LOCK = threading.RLock()
 
 
+def mark_written() -> None:
+    """Record that this request committed a write.
+
+    :mod:`irrigation.events.autowire` reads this counter in its teardown hook,
+    so a form that only re-renders an error page publishes no event.
+    """
+    if not has_app_context():
+        return
+    setattr(g, "_fis_data_written", getattr(g, "_fis_data_written", 0) + 1)
+
+
 def _request_cache() -> dict[int, dict]:
     if has_app_context():
         cache = getattr(g, "_embedded_projects", None)
@@ -776,23 +787,31 @@ class ProjectCollection:
 
     # -- writes ----------------------------------------------------------
     def insert_one(self, document, **kwargs):
-        return self.real.insert_one(self._stored_document(document), **kwargs)
+        result = self.real.insert_one(self._stored_document(document), **kwargs)
+        mark_written()
+        return result
 
     def insert_many(self, documents, **kwargs):
-        return self.real.insert_many([self._stored_document(doc) for doc in documents], **kwargs)
+        result = self.real.insert_many([self._stored_document(doc) for doc in documents], **kwargs)
+        mark_written()
+        return result
 
     def update_one(self, query, update, upsert=False, **kwargs):
         result = self.real.update_one(query, self._stored_update(update), upsert=upsert, **kwargs)
         self._sync_cache(query, update)
+        mark_written()
         return result
 
     def update_many(self, query, update, upsert=False, **kwargs):
         result = self.real.update_many(query, self._stored_update(update), upsert=upsert, **kwargs)
         self._sync_cache(query, update)
+        mark_written()
         return result
 
     def replace_one(self, query, replacement, upsert=False, **kwargs):
-        return self.real.replace_one(query, self._stored_document(replacement), upsert=upsert, **kwargs)
+        result = self.real.replace_one(query, self._stored_document(replacement), upsert=upsert, **kwargs)
+        mark_written()
+        return result
 
     def find_one_and_update(self, query, update, upsert=False, **kwargs):
         doc = self.find_one(query)
@@ -805,10 +824,14 @@ class ProjectCollection:
         return None
 
     def delete_one(self, query, **kwargs):
-        return self.real.delete_one(query, **kwargs)
+        result = self.real.delete_one(query, **kwargs)
+        mark_written()
+        return result
 
     def delete_many(self, query, **kwargs):
-        return self.real.delete_many(query, **kwargs)
+        result = self.real.delete_many(query, **kwargs)
+        mark_written()
+        return result
 
 
 # ---------------------------------------------------------------------------
@@ -883,6 +906,7 @@ class EmbeddedDatabase:
                     update["$unset"] = legacy
                 try:
                     self.real["project"].update_one({"_id": doc["_id"]}, update)
+                    mark_written()
                 except Exception:
                     # Do not silently lose the request's work: log the failure
                     # and let the teardown surface it.

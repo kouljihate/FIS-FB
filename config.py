@@ -50,6 +50,10 @@ class Config:
     EVENTS_EXCHANGE = os.environ.get('EVENTS_EXCHANGE') or 'fis.events'
     EVENTS_DEAD_EXCHANGE = os.environ.get('EVENTS_DEAD_EXCHANGE') or 'fis.dead'
     EVENTS_AUDIT_QUEUE = os.environ.get('EVENTS_AUDIT_QUEUE') or 'fis.audit'
+    # Name of the MongoDB behind MONGO_URI, written into every event so one
+    # consumer can tell the local database from the cloud one.  Empty = detect
+    # (loopback hosts are 'local', everything else is 'cloud').
+    MONGO_LABEL = os.environ.get('MONGO_LABEL') or ''
     EVENTS_QUEUE_MAX = int(os.environ.get('EVENTS_QUEUE_MAX') or 2000)
     EVENTS_CONNECT_TIMEOUT = float(os.environ.get('EVENTS_CONNECT_TIMEOUT') or 3)
 
