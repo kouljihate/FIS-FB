@@ -166,7 +166,7 @@
                 </li>
                 <li class="nav-item">
                     {{ workflow_tab('Follow Up / المتابعة', 'bi-clipboard2-pulse',
-                                    url_for('followup.soil', project_id=workflow_project_id) if workflow_project_id else none,
+                                    url_for('followup.history', project_id=workflow_project_id) if workflow_project_id else none,
                                     workflow_endpoint in ['followup.index', 'followup.soil', 'followup.water', 'followup.history', 'followup.visit', 'followup.suggest', 'followup.section', 'followup.yearly', 'followup.lab',
                                                           'followup_dash.index', 'followup_dash.soil', 'followup_dash.water', 'followup_dash.history', 'followup_dash.visit', 'followup_dash.suggest', 'followup_dash.section', 'followup_dash.yearly',
                                                           'followup_underscore.index', 'followup_underscore.soil', 'followup_underscore.water', 'followup_underscore.history', 'followup_underscore.visit', 'followup_underscore.suggest', 'followup_underscore.section', 'followup_underscore.yearly',
@@ -238,8 +238,6 @@
                                     'followup_underscore.index', 'followup_underscore.soil', 'followup_underscore.water', 'followup_underscore.history', 'followup_underscore.visit', 'followup_underscore.suggest', 'followup_underscore.section', 'followup_underscore.yearly',
                                     'followup_camel.index', 'followup_camel.soil', 'followup_camel.water', 'followup_camel.history', 'followup_camel.visit', 'followup_camel.suggest', 'followup_camel.section', 'followup_camel.yearly'] %}
             {% set workflow_subnav = [
-                ('followup.soil', url_for('followup.soil', project_id=workflow_project_id), 'Soil Analysis / تحليل التربة', 'bi-droplet-half', False),
-                ('followup.water', url_for('followup.water', project_id=workflow_project_id), 'Water Analysis / تحليل الماء', 'bi-water', False),
                 ('followup.history', url_for('followup.history', project_id=workflow_project_id), 'History of Visit / سجل الزيارات', 'bi-clock-history', False),
                 ('followup.visit', url_for('followup.visit', project_id=workflow_project_id), 'Visit / زيارة', 'bi-camera', False),
                 ('followup.suggest', url_for('followup.suggest', project_id=workflow_project_id), 'Suggest / اقتراح', 'bi-lightbulb', False),

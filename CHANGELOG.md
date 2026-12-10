@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 - 2026-12-10
+
+### Changed
+- Follow Up (pages 14.3-14.9) no longer shows the Soil Analysis and Water Analysis sub-tabs; the tab opens History of Visit and its sub-tabs are History of Visit, Visit, Suggest, Yearly Planning and Lab Analyses
+- the soil and water analysis pages of Follow Up stay reachable by URL, and the Analyses tab still holds its own Water and Soil sub-tabs
+- the role test and OPENCODE.md list the five remaining Follow Up sub-tabs
+
 ## 0.5.1 - 2026-12-10
 
 ### Added

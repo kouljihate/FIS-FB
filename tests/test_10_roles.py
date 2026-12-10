@@ -112,8 +112,8 @@ TABS: list[tuple[str, list[str]]] = [
     ('Validation', ['Charts', 'Standard']),
     ('Estimation', ['Pricing', 'ROI', 'Result']),
     ('Report', ['DPA']),
-    ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
-                   'Suggest', 'Yearly Planning', 'Lab Analyses']),
+    ('Follow Up', ['History of Visit', 'Visit', 'Suggest', 'Yearly Planning',
+                   'Lab Analyses']),
 ]
 
 #: The five reading tabs a Project Owner gets, with their sub-tabs.
@@ -121,8 +121,8 @@ OWNER_TABS: list[tuple[str, list[str]]] = [
     ('Map Overview', []),
     ('Estimation', ['Pricing', 'ROI', 'Result']),
     ('Report', ['DPA']),
-    ('Follow Up', ['Soil Analysis', 'Water Analysis', 'History of Visit', 'Visit',
-                   'Suggest', 'Yearly Planning', 'Lab Analyses']),
+    ('Follow Up', ['History of Visit', 'Visit', 'Suggest', 'Yearly Planning',
+                   'Lab Analyses']),
 ]
 
 #: Sub-tabs that legitimately stay disabled until their prerequisite is met.

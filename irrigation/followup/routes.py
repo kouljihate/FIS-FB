@@ -403,7 +403,7 @@ def _section_view(project_id, section):
     if not project:
         return redirect(url_for('project.index'))
     if section not in SECTIONS:
-        section = 'soil'
+        section = 'history'
     records = _records(project)
     zones, suggestions = _suggestions(project, records)
     visits = sorted(records['visits'],
@@ -443,7 +443,7 @@ def _section_endpoint(project_id, section):
 @followup_bp.route('/<int:project_id>/index')
 @login_required
 def index(project_id):
-    section = request.args.get('section') or 'soil'
+    section = request.args.get('section') or 'history'
     return _section_view(project_id, section)
 
 
@@ -768,4 +768,4 @@ def section(project_id, section):
     slug = section.lower().replace('-', '').replace('_', '')
     if slug in SECTIONS:
         return _section_view(project_id, slug)
-    return _section_view(project_id, mapping.get(slug, 'soil'))
+    return _section_view(project_id, mapping.get(slug, 'history'))
