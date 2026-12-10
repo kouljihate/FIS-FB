@@ -26,18 +26,32 @@ def _highest_known_id(collection_name):
     return best
 
 
+def _id_taken(collection_name, value):
+    """True when a document with that id is already stored."""
+    try:
+        return mongo.db[collection_name].find_one({'id': value}, {'id': 1}) is not None
+    except Exception:
+        return False
+
+
 def get_next_id(collection_name):
     """Auto-increment integer ID for a collection.
 
     The two-collection model has no ``counters`` collection, so the counter is
-    kept in memory and seeded once from the highest stored id.  That keeps ids
-    unique across restarts without adding a third collection.
+    kept in memory and seeded once from the highest stored id.  gunicorn runs
+    several worker processes, each with its own counter, so a candidate that is
+    already stored (another worker took it) is replaced by the stored maximum
+    plus one.  Without that check two sectors could share one id, and the
+    short names and the zone lists of the two sectors would then mix.
     """
     with _ID_LOCK:
         if collection_name not in _ID_COUNTERS:
             _ID_COUNTERS[collection_name] = _highest_known_id(collection_name)
-        _ID_COUNTERS[collection_name] += 1
-        return _ID_COUNTERS[collection_name]
+        candidate = _ID_COUNTERS[collection_name] + 1
+        if _id_taken(collection_name, candidate):
+            candidate = _highest_known_id(collection_name) + 1
+        _ID_COUNTERS[collection_name] = candidate
+        return candidate
 
 
 def serialize_doc(doc):

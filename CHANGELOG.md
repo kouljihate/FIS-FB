@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 - 2026-12-10
+
+### Changed
+- get_next_id checks the stored ids, so two gunicorn workers cannot give the same id to two sectors. Zone short names now read S1Z1 for 'S1 - Zone 1'.
+
 ## 0.5.2 - 2026-12-10
 
 ### Changed
