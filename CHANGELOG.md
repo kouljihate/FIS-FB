@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.9 - 2026-12-11
+
+### Changed
+- the Trees table (#6.1) opens ordered by ID, ascending, and the ID header shows the active arrow, whatever order the server sends
+
 ## 0.5.8 - 2026-12-11
 
 ### Added

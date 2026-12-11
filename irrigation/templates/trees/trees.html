@@ -512,6 +512,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     updateTreesToolbar();
     setupTreeSearch();
+    // Default order: by ID, ascending, whatever order the server sent.
+    applyTreeSort();
     
     // Fallback: ensure badge updates on full load
     window.addEventListener('load', function() {
@@ -745,7 +747,8 @@ function updateTreeBadge() {
 }
 
 // Header ordering: a click sorts by that column, a second click reverses it.
-const treeSort = { key: null, dir: 1 };
+// The table opens ordered by ID, ascending.
+const treeSort = { key: 'id', dir: 1 };
 
 function treeCellText(tr, position) {
     const cell = tr.querySelector('td:nth-child(' + position + ')');
@@ -770,9 +773,7 @@ const treeSortColumns = {
 };
 
 function sortTreesByColumn(key) {
-    const read = treeSortColumns[key];
-    const tbody = document.querySelector('#treesTableBody');
-    if (!read || !tbody) return;
+    if (!treeSortColumns[key]) return;
 
     // Same column: reverse the direction. A new column starts ascending.
     if (treeSort.key === key) {
@@ -781,6 +782,14 @@ function sortTreesByColumn(key) {
         treeSort.key = key;
         treeSort.dir = 1;
     }
+    applyTreeSort();
+}
+
+// Order the rows with the current column and direction, then redraw the page.
+function applyTreeSort() {
+    const read = treeSortColumns[treeSort.key];
+    const tbody = document.querySelector('#treesTableBody');
+    if (!read || !tbody) return;
 
     const rows = treePaginationState.allRows.slice();
     rows.sort(function (a, b) {
