@@ -211,6 +211,26 @@
                 </tfoot>
             </table>
         </div>
+        <div class="px-3 pb-3">
+            <!-- Pagination Controls -->
+            <div class="d-flex justify-content-between align-items-center mt-3" id="rowsPagination" style="display: none;">
+                <div>
+                    <span class="me-2 small" id="rowPageInfo">Showing 0 of 0 rows</span>
+                    <select class="form-select form-select-sm d-inline-block w-auto ms-2" id="rowPageSize">
+                        <option value="25">25 per page</option>
+                        <option value="50" selected>50 per page</option>
+                        <option value="100">100 per page</option>
+                        <option value="0">All</option>
+                    </select>
+                </div>
+                <nav aria-label="Row pagination">
+                    <ul class="pagination pagination-sm mb-0" id="rowsPaginationControls">
+                        <li class="page-item disabled"><a class="page-link" href="#" id="rowPagePrev">« Previous</a></li>
+                        <li class="page-item"><a class="page-link" href="#" id="rowPageNext">Next »</a></li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -356,8 +376,11 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('change', function(event) {
         if (event.target && event.target.matches && event.target.matches('.row-checkbox')) {
             updateRowsToolbar();
+            syncRowSelectAll();
         }
     });
+    // Paginate the row rows (same convention as the Trees page).
+    initRowPagination();
     updateRowsToolbar();
     setupZoneSearch();
 
@@ -391,19 +414,120 @@ function updateRowsToolbar() {
 }
 
 // Badge inside the zone search input: checked rows / rows currently found.
+// It counts the rows the filter keeps (not only the rows on this page).
 function updateZoneRowCount() {
     const badge = document.getElementById('zoneRowCount');
     if (!badge) return;
-    let total = 0;
+    const rows = rowPagination.filteredRows;
     let selected = 0;
-    document.querySelectorAll('#rowsTable tbody .row-checkbox').forEach(function (cb) {
-        if (!rowsRowVisible(cb)) return;
-        total += 1;
-        if (cb.checked) selected += 1;
+    rows.forEach(function (tr) {
+        const cb = tr.querySelector('.row-checkbox');
+        if (cb && cb.checked) selected += 1;
     });
-    badge.textContent = selected + '/' + total;
+    badge.textContent = selected + '/' + rows.length;
     badge.classList.toggle('text-bg-primary', selected > 0);
     badge.classList.toggle('text-bg-secondary', selected === 0);
+}
+
+// Row table pagination state (same convention as the Trees page).
+const rowPagination = {
+    page: 1,
+    pageSize: 50,
+    allRows: [],
+    filteredRows: []
+};
+
+function initRowPagination() {
+    // Per-row checkboxes mark the pageable rows; the table holds no other tbody row.
+    rowPagination.allRows = Array.from(document.querySelectorAll('#rowsTable tbody .row-checkbox'))
+        .map(function (cb) { return cb.closest('tr'); })
+        .filter(Boolean);
+    rowPagination.filteredRows = rowPagination.allRows;
+    const sizeSelect = document.getElementById('rowPageSize');
+    if (sizeSelect) {
+        // "All" is the value 0, so 0 must survive the parse (not fall back to 50).
+        rowPagination.pageSize = rowPageSizeValue(sizeSelect);
+        if (!sizeSelect.dataset.bound) {
+            sizeSelect.dataset.bound = '1';
+            sizeSelect.addEventListener('change', function () {
+                rowPagination.pageSize = rowPageSizeValue(this);
+                rowPagination.page = 1;
+                renderRowPage();
+            });
+        }
+    }
+    renderRowPage();
+}
+
+function rowPageSizeValue(select) {
+    const value = parseInt(select.value, 10);
+    return isNaN(value) ? 50 : value;
+}
+
+function renderRowPage() {
+    const bar = document.getElementById('rowsPagination');
+    const info = document.getElementById('rowPageInfo');
+    const prev = document.getElementById('rowPagePrev');
+    const next = document.getElementById('rowPageNext');
+    if (!bar) return;
+
+    const total = rowPagination.allRows.length;
+    const filtered = rowPagination.filteredRows;
+    const pageSize = rowPagination.pageSize || filtered.length || 1;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    rowPagination.page = Math.min(Math.max(1, rowPagination.page), totalPages);
+    const startIdx = (rowPagination.page - 1) * pageSize;
+    const endIdx = Math.min(startIdx + pageSize, filtered.length);
+
+    // The bar always reflects the table. It pages when there are more rows than
+    // the page size, and reports "Showing X-Y of N" when everything fits.
+    bar.style.setProperty('display', total > 0 ? 'flex' : 'none', 'important');
+    const shown = new Set(filtered.slice(startIdx, endIdx));
+    rowPagination.allRows.forEach(function (tr) {
+        tr.style.display = shown.has(tr) ? '' : 'none';
+    });
+    if (info) {
+        const start = filtered.length ? startIdx + 1 : 0;
+        info.textContent = `Showing ${start}-${endIdx} of ${filtered.length} rows`;
+    }
+    if (prev) {
+        prev.parentElement.classList.toggle('disabled', rowPagination.page === 1);
+        prev.onclick = (e) => {
+            e.preventDefault();
+            if (rowPagination.page > 1) { rowPagination.page--; renderRowPage(); }
+        };
+    }
+    if (next) {
+        next.parentElement.classList.toggle('disabled', rowPagination.page >= totalPages);
+        next.onclick = (e) => {
+            e.preventDefault();
+            if (rowPagination.page < totalPages) { rowPagination.page++; renderRowPage(); }
+        };
+    }
+
+    // The header checkbox describes the rows on screen.
+    syncRowSelectAll();
+}
+
+// The header checkbox works on the rows the table shows now (the current
+// page): a row on another page stays as the user left it.
+function rowVisibleCheckboxes() {
+    const rows = rowPagination.allRows.length
+        ? rowPagination.allRows
+        : Array.from(document.querySelectorAll('#rowsTable tbody tr'));
+    return rows
+        .filter(function (tr) { return tr.style.display !== 'none'; })
+        .map(function (tr) { return tr.querySelector('.row-checkbox'); })
+        .filter(Boolean);
+}
+
+function syncRowSelectAll() {
+    const boxes = rowVisibleCheckboxes();
+    const checked = boxes.filter(function (cb) { return cb.checked; }).length;
+    const selectAll = document.getElementById('selectAllRows');
+    if (!selectAll) return;
+    selectAll.checked = boxes.length > 0 && checked === boxes.length;
+    selectAll.indeterminate = checked > 0 && checked < boxes.length;
 }
 
 function rowsSelectedZones(selected) {
@@ -541,6 +665,7 @@ function rowsRefreshTable() {
                 table.replaceWith(fresh);
                 fresh.parentElement.insertBefore(holder, fresh);
             }
+            initRowPagination();
             setupZoneSearch();
             const freshInput = document.getElementById('zoneSearch');
             if (freshInput && query.trim()) {
@@ -625,26 +750,33 @@ function rowsRowVisible(checkbox) {
 }
 
 function toggleAllRows(source) {
-    document.querySelectorAll('.row-checkbox').forEach(cb => {
-        if (!rowsRowVisible(cb)) return;
-        cb.checked = source.checked;
+    // Read the wanted state once: every change event below re-syncs the header
+    // checkbox, and its own checked flag must not drive the rest of the rows.
+    const wanted = source.checked;
+    rowVisibleCheckboxes().forEach(function (cb) {
+        if (cb.checked === wanted) return;
+        cb.checked = wanted;
         cb.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    updateRowsToolbar();
+    syncRowSelectAll();
 }
 
 // Show only the rows whose zone is in ``zoneIds``; an empty list shows every row.
+// Paging runs on the filtered rows, so both work together.
 function filterRowsByZones(zoneIds) {
     const wanted = (zoneIds || []).map(String);
-    document.querySelectorAll('tbody tr').forEach(function (tr) {
-        if (!tr.querySelector('.row-checkbox')) return;
-        tr.style.display = (wanted.length === 0 || wanted.indexOf(String(tr.dataset.zone)) !== -1) ? '' : 'none';
+    rowPagination.filteredRows = rowPagination.allRows.filter(function (tr) {
+        return wanted.length === 0 || wanted.indexOf(String(tr.dataset.zone)) !== -1;
     });
+    rowPagination.page = 1;
+    renderRowPage();
 }
 
 function hideAllRows() {
-    document.querySelectorAll('tbody tr').forEach(function (tr) {
-        if (tr.querySelector('.row-checkbox')) tr.style.display = 'none';
-    });
+    rowPagination.filteredRows = [];
+    rowPagination.page = 1;
+    renderRowPage();
 }
 
 // Dynamic zone filter: type any part of a zone name (EN/AR) or its id and the

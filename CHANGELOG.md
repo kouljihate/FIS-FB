@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.7 - 2026-12-11
+
+### Added
+- pagination on Trees - Rows (#6.0) with 25/50/100/All per page, Previous/Next and a Showing X-Y of N label
+
+### Changed
+- the zone filter of Trees - Rows pages the rows it keeps, so the filter and the pages work together
+- the checked/found badge counts the filtered rows, and the header checkbox describes the rows on screen
+
 ## 0.5.6 - 2026-12-11
 
 ### Changed
