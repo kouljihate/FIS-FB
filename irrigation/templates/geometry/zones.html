@@ -1145,11 +1145,29 @@ function zoneRemoveSelected() {
     }
 }
 
+// The header checkbox works on the zones the table shows now: the current page
+// and the current search.  A hidden zone keeps the state the user gave it.
+function zoneVisibleCheckboxes() {
+    const rows = (typeof zonePagination !== 'undefined' && zonePagination.allRows.length)
+        ? zonePagination.allRows
+        : Array.from(document.querySelectorAll('tbody tr'));
+    return rows
+        .filter(tr => tr.style.display !== 'none')
+        .map(tr => tr.querySelector('.zone-checkbox'))
+        .filter(Boolean);
+}
+
 function toggleAllZones(source) {
-    document.querySelectorAll('.zone-checkbox').forEach(cb => {
-        cb.checked = source.checked;
+    // Read the wanted state once: every change event below re-syncs the header
+    // checkbox, and its own checked flag must not drive the rest of the rows.
+    const wanted = source.checked;
+    zoneVisibleCheckboxes().forEach(cb => {
+        if (cb.checked === wanted) return;
+        cb.checked = wanted;
         cb.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    updateZoneToolbar();
+    syncZoneSelectAll();
 }
 
 // Zone table pagination state (same convention as the Trees page).
@@ -1236,6 +1254,9 @@ function renderZonePage() {
     placeholders.forEach(tr => {
         tr.style.display = (!zonePagination.query && !usePages) ? '' : 'none';
     });
+
+    // The header checkbox describes the zones on screen.
+    syncZoneSelectAll();
 }
 
 function filterZonesByName(query) {
@@ -1248,8 +1269,8 @@ function filterZonesByName(query) {
 }
 
 function syncZoneSelectAll() {
-    const boxes = document.querySelectorAll('.zone-checkbox');
-    const checked = document.querySelectorAll('.zone-checkbox:checked').length;
+    const boxes = zoneVisibleCheckboxes();
+    const checked = boxes.filter(cb => cb.checked).length;
     const selectAll = document.getElementById('selectAllZones');
     if (!selectAll) return;
     selectAll.checked = boxes.length > 0 && checked === boxes.length;

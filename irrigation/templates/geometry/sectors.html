@@ -661,9 +661,12 @@ const sectorPagination = {
 };
 
 function initSectorPagination() {
-    const tbody = document.querySelector('#sectorsTable tbody');
-    if (!tbody) return;
-    sectorPagination.allRows = Array.from(tbody.querySelectorAll('tr'));
+    // The table holds two <tbody> blocks (filter/header rows, then the sectors),
+    // so the pageable rows are the ones that carry a selection checkbox.
+    const rows = document.querySelectorAll('#sectorsTable tbody tr');
+    if (!rows.length) return;
+    sectorPagination.allRows = Array.from(rows)
+        .filter(tr => tr.querySelector('.sector-checkbox'));
     const sizeSelect = document.getElementById('sectorPageSize');
     if (sizeSelect) {
         sectorPagination.pageSize = parseInt(sizeSelect.value) || 50;
@@ -687,6 +690,7 @@ function renderSectorPage() {
     // Empty table: nothing to page.
     if (!rows.length) {
         bar.style.setProperty('display', 'none', 'important');
+        syncSectorSelectAll();
         return;
     }
 
@@ -721,20 +725,38 @@ function renderSectorPage() {
             if (sectorPagination.page < totalPages) { sectorPagination.page++; renderSectorPage(); }
         };
     }
+
+    // The header checkbox describes the rows on screen.
+    syncSectorSelectAll();
+}
+
+// The header checkbox works on the rows the table shows now (the current
+// page): a row on another page stays as the user left it.
+function sectorVisibleCheckboxes() {
+    const rows = sectorPagination.allRows.length
+        ? sectorPagination.allRows
+        : Array.from(document.querySelectorAll('#sectorsTable tbody tr'));
+    return rows
+        .filter(tr => tr.style.display !== 'none')
+        .map(tr => tr.querySelector('.sector-checkbox'))
+        .filter(Boolean);
 }
 
 function toggleAll(source) {
-    // Selects every sector on every page, matching the old behaviour;
-    // the header checkbox follows the rows as they are toggled.
-    document.querySelectorAll('.sector-checkbox').forEach(cb => {
-        cb.checked = source.checked;
+    // Read the wanted state once: every change event below re-syncs the header
+    // checkbox, and its own checked flag must not drive the rest of the rows.
+    const wanted = source.checked;
+    sectorVisibleCheckboxes().forEach(cb => {
+        if (cb.checked === wanted) return;
+        cb.checked = wanted;
         cb.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    syncSectorSelectAll();
 }
 
 function syncSectorSelectAll() {
-    const boxes = document.querySelectorAll('.sector-checkbox');
-    const checked = document.querySelectorAll('.sector-checkbox:checked').length;
+    const boxes = sectorVisibleCheckboxes();
+    const checked = boxes.filter(cb => cb.checked).length;
     const selectAll = document.getElementById('selectAll');
     if (!selectAll) return;
     selectAll.checked = boxes.length > 0 && checked === boxes.length;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.6 - 2026-12-11
+
+### Changed
+- the header checkbox now works on the rows on screen (current page and current search); a row hidden by paging or by the search keeps the state the user gave it
+- the Sectors rows are collected by their selection checkbox, and the Zones header state also updates when paging or searching
+
+### Fixed
+- the header checkbox on Geometry - Sectors (#4.0) and Geometry - Zones (#4.1) ticked only the first row, because each row change reset the header checkbox and the loop then read its cleared state
+
 ## 0.5.5 - 2026-12-11
 
 ### Changed
