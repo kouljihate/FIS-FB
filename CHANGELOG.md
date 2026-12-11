@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.8 - 2026-12-11
+
+### Added
+- a click on any Trees (#6.1) header sorts the table by that column; a second click reverses the order and an arrow shows the active column
+
+### Changed
+- the ID, Row, Spacing, Drips and Validated columns order as numbers, and text columns ignore letter case; the order stays on page 1 and keeps the search
+
 ## 0.5.7 - 2026-12-11
 
 ### Added

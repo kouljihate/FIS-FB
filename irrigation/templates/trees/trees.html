@@ -70,16 +70,31 @@
                     </tr>
                     <tr>
                         <th width="40"><input type="checkbox" id="selectAllTrees" onclick="toggleAllTrees(this)"></th>
-                        <th class="text-center">ID</th>
-                        <th class="text-center">Name</th>
-                        <th class="text-center">Row</th>
-                        <th class="text-center cursor-pointer" onclick="sortTreesByShortName()" title="Sort by Short Name / ترتيب حسب الاسم المختصر">
-                            <span class="ar-text">الاسم المختصر</span><br>Short Name <span id="treeSortIcon" class="ms-1">▼</span>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('id')" title="Order by ID / ترتيب حسب المعرف">
+                            ID <span class="tree-sort-icon ms-1" data-sort-icon="id" style="opacity:.45">⇅</span>
                         </th>
-                        <th class="text-center">Variety (EN)</th>
-                        <th class="text-center">Spacing (m)</th>
-                        <th class="text-center">Drips/Tree</th>
-                        <th class="text-center">Validated</th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('name')" title="Order by Name / ترتيب حسب الاسم">
+                            Name <span class="tree-sort-icon ms-1" data-sort-icon="name" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('row')" title="Order by Row / ترتيب حسب الصف">
+                            Row <span class="tree-sort-icon ms-1" data-sort-icon="row" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('short_name')" title="Order by Short Name / ترتيب حسب الاسم المختصر">
+                            <span class="ar-text">الاسم المختصر</span><br>Short Name
+                            <span class="tree-sort-icon ms-1" data-sort-icon="short_name" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('variety')" title="Order by Variety / ترتيب حسب النوع">
+                            Variety (EN) <span class="tree-sort-icon ms-1" data-sort-icon="variety" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('spacing')" title="Order by Spacing / ترتيب حسب المسافة">
+                            Spacing (m) <span class="tree-sort-icon ms-1" data-sort-icon="spacing" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('drips')" title="Order by Drips per Tree / ترتيب حسب القطاعات لكل شجرة">
+                            Drips/Tree <span class="tree-sort-icon ms-1" data-sort-icon="drips" style="opacity:.45">⇅</span>
+                        </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('validated')" title="Order by Validated / ترتيب حسب التحقق">
+                            Validated <span class="tree-sort-icon ms-1" data-sort-icon="validated" style="opacity:.45">⇅</span>
+                        </th>
                     </tr>
                 </thead>
                 <tbody id="treesTableBody">
@@ -729,40 +744,91 @@ function updateTreeBadge() {
     console.log('updateTreeBadge: total=', total, 'selected=', selected);
 }
 
-let treeSortDesc = false;
+// Header ordering: a click sorts by that column, a second click reverses it.
+const treeSort = { key: null, dir: 1 };
 
-function sortTreesByShortName() {
-    // Show busy cursor
-    document.body.style.cursor = 'wait';
-    document.querySelector('#treesTableBody').style.cursor = 'wait';
-    const sortIcon = document.getElementById('treeSortIcon');
-    if (sortIcon) sortIcon.textContent = '⏳';
-    
-    // Use setTimeout to allow UI to update cursor before sorting
-    setTimeout(function() {
-        try {
-            treeSortDesc = !treeSortDesc;
-            const sortIcon = document.getElementById('treeSortIcon');
-            if (sortIcon) sortIcon.textContent = treeSortDesc ? '▲' : '▼';
-            const tbody = document.querySelector('#treesTableBody');
-            const rows = Array.from(tbody.querySelectorAll('tr[data-short-name]'));
-            rows.sort(function (a, b) {
-                const sa = (a.getAttribute('data-short-name') || '').toLowerCase();
-                const sb = (b.getAttribute('data-short-name') || '').toLowerCase();
-                if (treeSortDesc) return sb.localeCompare(sa);
-                return sa.localeCompare(sb);
-            });
-            rows.forEach(function (row) { tbody.appendChild(row); });
-            // Re-filter after sort
-            applyTreeFilter();
-            updateTreesToolbar();
-        } finally {
-            // Restore cursor
-            document.body.style.cursor = '';
-            document.querySelector('#treesTableBody').style.cursor = '';
-            if (sortIcon) sortIcon.textContent = treeSortDesc ? '▲' : '▼';
+function treeCellText(tr, position) {
+    const cell = tr.querySelector('td:nth-child(' + position + ')');
+    return cell ? cell.textContent.trim() : '';
+}
+
+function treeCellNumber(tr, position) {
+    const value = parseFloat(treeCellText(tr, position).replace(/[^0-9.\-]/g, ''));
+    return isNaN(value) ? -Infinity : value;
+}
+
+// Each column reads its own value, so a cell that shows "5.0 m" orders as 5.0.
+const treeSortColumns = {
+    id: function (tr) { return treeCellNumber(tr, 2); },
+    name: function (tr) { return treeCellText(tr, 3).toLowerCase(); },
+    row: function (tr) { return treeCellNumber(tr, 4); },
+    short_name: function (tr) { return (tr.getAttribute('data-short-name') || '').toLowerCase(); },
+    variety: function (tr) { return treeCellText(tr, 6).toLowerCase(); },
+    spacing: function (tr) { return treeCellNumber(tr, 7); },
+    drips: function (tr) { return treeCellNumber(tr, 8); },
+    validated: function (tr) { return tr.querySelector('td:nth-child(9) .bg-success') ? 1 : 0; }
+};
+
+function sortTreesByColumn(key) {
+    const read = treeSortColumns[key];
+    const tbody = document.querySelector('#treesTableBody');
+    if (!read || !tbody) return;
+
+    // Same column: reverse the direction. A new column starts ascending.
+    if (treeSort.key === key) {
+        treeSort.dir = -treeSort.dir;
+    } else {
+        treeSort.key = key;
+        treeSort.dir = 1;
+    }
+
+    const rows = treePaginationState.allRows.slice();
+    rows.sort(function (a, b) {
+        const va = read(a);
+        const vb = read(b);
+        let result;
+        if (typeof va === 'number' && typeof vb === 'number') {
+            result = va - vb;
+        } else {
+            result = String(va).localeCompare(String(vb));
         }
-    }, 0);
+        if (result === 0) result = treeCellNumber(a, 2) - treeCellNumber(b, 2);
+        return result * treeSort.dir;
+    });
+    rows.forEach(function (row) { tbody.appendChild(row); });
+
+    // The page follows the new order, keeps the search, and starts at page 1.
+    treePaginationState.allRows = rows;
+    treePaginationState.currentPage = 1;
+    updateTreeSortIcons();
+    if (window.applyTreeFilter) {
+        window.applyTreeFilter();
+    } else {
+        treePaginationState.filteredRows = rows;
+        renderTreePage();
+    }
+    updateTreesToolbar();
+}
+
+function updateTreeSortIcons() {
+    document.querySelectorAll('.tree-sort-icon').forEach(function (icon) {
+        const active = icon.getAttribute('data-sort-icon') === treeSort.key;
+        icon.textContent = active ? (treeSort.dir === 1 ? '▲' : '▼') : '⇅';
+        icon.style.opacity = active ? '1' : '.45';
+    });
+    document.querySelectorAll('#treesTable thead th[onclick]').forEach(function (th) {
+        const key = (th.getAttribute('onclick') || '').match(/sortTreesByColumn\('([^']+)'\)/);
+        if (key && key[1] === treeSort.key) {
+            th.setAttribute('aria-sort', treeSort.dir === 1 ? 'ascending' : 'descending');
+        } else {
+            th.removeAttribute('aria-sort');
+        }
+    });
+}
+
+// Kept for older links and scripts that call the Short Name order by name.
+function sortTreesByShortName() {
+    sortTreesByColumn('short_name');
 }
 
 function setupTreeSearch() {
