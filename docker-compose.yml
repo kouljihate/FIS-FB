@@ -9,7 +9,8 @@
 #
 # MongoDB runs in its own container with its data in the mongo-data volume; set
 # MONGO_URI in .env to point at an external/cloud cluster instead.  Published:
-# nginx (80/443), the web port on loopback for debugging, and RabbitMQ.
+# nginx (80/443), the web port on loopback for debugging, MongoDB on loopback
+# 27018 for MongoDB Compass (MONGO_PORT moves it), and RabbitMQ.
 #
 # HTTPS: nginx generates a self-signed certificate on first start.  For a real
 # one use the `certbot` service (docker compose --profile certs run --rm certbot)
@@ -65,6 +66,10 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    ports:
+      # Loopback only, for MongoDB Compass and other host tools. 27017 is left
+      # free: a MongoDB already installed on the host usually owns it.
+      - "127.0.0.1:${MONGO_PORT:-27018}:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:

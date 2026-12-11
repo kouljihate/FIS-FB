@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.10 - 2026-12-11
+
+### Added
+- the mongo service publishes 127.0.0.1:27018 (MONGO_PORT moves it), so MongoDB Compass can open mongodb://127.0.0.1:27018/FIS
+
+### Changed
+- the compose header and README list the new published port; 27017 stays free for a MongoDB already installed on the host
+
 ## 0.5.9 - 2026-12-11
 
 ### Changed

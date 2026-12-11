@@ -1,6 +1,6 @@
 # FIS (Farming Irrigation System)
 
-Version: **0.5.9**
+Version: **0.5.10**
 
 FIS is a Flask irrigation-planning application for organizing farm projects, field geometry, irrigation networks, trees, and engineering validation.
 
@@ -132,7 +132,7 @@ A signed-in page view writes an `access.event` line with the same identity and a
 
 Read it live with `docker compose logs -f web | grep -E 'auth\.event|access\.event'`, from the file with `docker compose exec web grep auth.event /app/logs/irrigation.log`, or ship the volume to a log collector. The file rotates at 10 MB with five backups; the container output is additionally captured by Docker, so `docker compose logs` keeps a second copy until the containers are recreated.
 
-MongoDB runs in its own `mongo` container and keeps its data in the `mongo-data` volume; `web` and `worker` wait for it to be healthy before starting. Set `MONGO_URI` in `.env` to use an external cluster (e.g. `mongodb+srv://...`) instead - both processes then use that and the container stays idle. `WEB_PORT`, `RABBITMQ_PORT` and `RABBITMQ_MANAGEMENT_PORT` move the published ports when the defaults are taken.
+MongoDB runs in its own `mongo` container and keeps its data in the `mongo-data` volume; `web` and `worker` wait for it to be healthy before starting. Set `MONGO_URI` in `.env` to use an external cluster (e.g. `mongodb+srv://...`) instead - both processes then use that and the container stays idle. The container is also published on loopback port 27018, so MongoDB Compass can open `mongodb://127.0.0.1:27018/FIS`; `MONGO_PORT`, `WEB_PORT`, `RABBITMQ_PORT` and `RABBITMQ_MANAGEMENT_PORT` move the published ports when the defaults are taken.
 
 See [MICROSERVICES.md](MICROSERVICES.md) for the service map, the event catalogue, the extraction phases and the performance review behind this setup. Running without Docker is unchanged (`python app.py`); without a broker the app simply publishes nothing.
 
