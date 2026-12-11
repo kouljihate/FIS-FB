@@ -14,7 +14,9 @@ except ImportError:  # python-dotenv is optional at runtime
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY') or os.urandom(32)
-    MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017/FIS')
+    # Empty or unset MONGO_URI falls back to the local server on port 27017,
+    # which is the published Docker `mongo` container in this project.
+    MONGO_URI = (os.environ.get('MONGO_URI') or 'mongodb://localhost:27017/FIS')
     PERMANENT_SESSION_LIFETIME = timedelta(hours=12)
     UPLOAD_FOLDER = os.path.join(BASE_DIR, 'uploads')
     MAX_CONTENT_LENGTH = 50 * 1024 * 1024  # 50MB max upload

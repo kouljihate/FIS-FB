@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.5 - 2026-12-11
+
+### Changed
+- .env keeps MONGO_URI empty, so web, worker and the event bus use the local mongo container (event database label local) instead of the slow cloud cluster
+- .env.example documents the local-first default
+
+### Fixed
+- an empty MONGO_URI now falls back to mongodb://localhost:27017/FIS instead of an empty connection string
+
 ## 0.5.4 - 2026-12-10
 
 ### Added
