@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.11 - 2026-12-26
+
+### Added
+- an Orientation (compass) button in the Geometry - Zones (#4.1) and Geometry - Sectors (#4.0) table header; it is enabled when at least one row is selected
+- a shared modal to set the orientation in degrees for all selected rows (stored as orientation_deg and the nearest 32-point compass code); new routes zones/orientation_selected and sectors/orientation_selected
+
+### Changed
+- the Sectors Orientation (°) column prefers the stored orientation_deg, as the Zones page does
+
 ## 0.5.10 - 2026-12-11
 
 ### Added

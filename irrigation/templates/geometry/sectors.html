@@ -26,6 +26,12 @@
                                     data-bs-target="#addSectorModal" title="Add /_ENABLED">
                                 <i class="bi bi-plus-circle"></i>
                             </button>
+                            <button class="btn btn-circle btn-sm btn-outline-secondary"
+                                    id="sectorOrientationBtn" type="button"
+                                    onclick="sectorOrientationSelected()" disabled
+                                    title="Set the orientation of the selected sectors / ضبط اتجاه القطاعات المحددة">
+                                <i class="bi bi-compass"></i>
+                            </button>
                             <form method="POST" id="removeSectorsForm"
                                       action="{{ url_for('geometry.sector_remove', project_id=project.id) }}" class="d-inline">
                                 <button class="btn btn-circle btn-sm btn-outline-danger" type="button"
@@ -123,7 +129,8 @@
                             {% endif %}
                         </td>
                         <td class="text-center">
-                            {% set _deg = orientation_degrees.get(s.orientation) %}
+                            {% set _sdeg = s.get('orientation_deg') %}
+                            {% set _deg = _sdeg if _sdeg is not none else orientation_degrees.get(s.orientation) %}
                             {% if _deg is not none %}{{ _deg }}°{% else %}<span class="text-muted">&mdash;</span>{% endif %}
                         </td>
 <td class="text-center">
@@ -346,6 +353,40 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close / إغلاق</button>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-union"></i> Merge / دمج</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Selected Sectors Orientation Modal -->
+<div class="modal fade" id="sectorOrientationSelectedModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content modal-green">
+            <form method="POST" action="{{ url_for('geometry.sector_orientation_selected', project_id=project.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-compass"></i> Change Orientation (°) / تغيير الاتجاه</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-2">
+                        Sectors selected / القطاعات المحددة: <b id="sectorOrientationSelectedCount">0</b>
+                    </p>
+                    <div id="sectorOrientationSelectedList"></div>
+                    <div class="mb-3">
+                        <label class="form-label" for="sectorOrientationSelectedDeg">Orientation (°) / الاتجاه (درجة)</label>
+                        <input type="number" class="form-control" id="sectorOrientationSelectedDeg" name="orientation_deg"
+                               min="0" max="359.9" step="0.1" required value="0">
+                        <div class="form-text">
+                            0° = North, clockwise. Saved as the nearest of the 32 compass points.
+                            / 0° = الشمال، مع عقارب الساعة، ويُحفظ كأقرب نقطة من 32 نقطة.
+                        </div>
+                        <div class="fw-semibold mt-2" id="sectorOrientationSelectedHint"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close / إغلاق</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Save / حفظ</button>
                 </div>
             </form>
         </div>
@@ -603,8 +644,27 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('change', function(event) {
         if (event.target && event.target.matches && event.target.matches('.sector-checkbox')) {
             syncSectorSelectAll();
+            updateSectorToolbar();
         }
     });
+    updateSectorToolbar();
+
+    // Orientation (°) modal: preview the compass point of the angle.
+    const sectorDegInput = document.getElementById('sectorOrientationSelectedDeg');
+    const sectorDegHint = document.getElementById('sectorOrientationSelectedHint');
+    const sectorCompassOptions = {{ orientation_options | tojson }};
+    if (sectorDegInput && sectorDegHint) {
+        const updateSectorHint = function () {
+            const raw = parseFloat(sectorDegInput.value);
+            if (!isFinite(raw)) { sectorDegHint.textContent = ''; return; }
+            const step = 360 / sectorCompassOptions.length;
+            const index = Math.round((((raw % 360) + 360) % 360) / step) % sectorCompassOptions.length;
+            const opt = sectorCompassOptions[index];
+            sectorDegHint.textContent = '→ ' + opt.en + ' / ' + opt.ar + ' (' + opt.deg + '°) ' + opt.code;
+        };
+        sectorDegInput.addEventListener('input', updateSectorHint);
+        updateSectorHint();
+    }
 
     // Merge modal: collect selected sector IDs
     document.getElementById('mergeModal').addEventListener('show.bs.modal', function() {
@@ -631,6 +691,29 @@ document.addEventListener('DOMContentLoaded', function() {
     waterMode.addEventListener('change', toggleCustomWater);
     toggleCustomWater();
 });
+
+function updateSectorToolbar() {
+    const count = document.querySelectorAll('.sector-checkbox:checked').length;
+    const orientationBtn = document.getElementById('sectorOrientationBtn');
+    if (orientationBtn) orientationBtn.disabled = count === 0;
+}
+
+function sectorOrientationSelected() {
+    const selected = document.querySelectorAll('.sector-checkbox:checked');
+    if (!selected.length) return;
+    const list = document.getElementById('sectorOrientationSelectedList');
+    list.innerHTML = '';
+    selected.forEach(cb => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'sector_ids';
+        input.value = cb.value;
+        list.appendChild(input);
+    });
+    const count = document.getElementById('sectorOrientationSelectedCount');
+    if (count) count.textContent = selected.length;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('sectorOrientationSelectedModal')).show();
+}
 
 function openSplitSelected() {
     const selected = document.querySelectorAll('.sector-checkbox:checked');

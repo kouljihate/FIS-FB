@@ -1083,6 +1083,76 @@ def zone_orientation(project_id, zone_id):
     return redirect(url_for('geometry.zones_view', project_id=project_id))
 
 
+@geometry_bp.route('/<int:project_id>/sectors/orientation_selected', methods=['POST'])
+@login_required
+def sector_orientation_selected(project_id):
+    """Set the orientation (degrees) of every selected sector."""
+    project = get_project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    try:
+        sector_ids = [int(v) for v in request.form.getlist('sector_ids')]
+    except ValueError:
+        sector_ids = []
+    if not sector_ids:
+        flash('Select at least one sector / اختر قطاعا واحدا على الأقل', 'warning')
+        return redirect(url_for('geometry.sectors_view', project_id=project_id))
+
+    raw = request.form.get('orientation_deg', '').strip().rstrip('\u00b0').strip()
+    try:
+        value = float(raw.replace(',', '.'))
+    except ValueError:
+        value = None
+    if value is None or not math.isfinite(value):
+        flash('Orientation must be a number of degrees / يجب أن يكون الاتجاه رقماً بالدرجات', 'danger')
+        return redirect(url_for('geometry.sectors_view', project_id=project_id))
+
+    degrees = round(value % 360.0, 1)
+    point = compass_from_bearing(degrees)
+    result = mongo.db.sectors.update_many(
+        {'id': {'$in': sector_ids}, 'project_id': project_id},
+        {'$set': {'orientation': point, 'orientation_deg': degrees}})
+    flash('Sector orientation set to %g\u00b0 (%s) for %d sector(s) / تم ضبط اتجاه القطاعات'
+          % (degrees, point, result.matched_count), 'success')
+    return redirect(url_for('geometry.sectors_view', project_id=project_id))
+
+
+@geometry_bp.route('/<int:project_id>/zones/orientation_selected', methods=['POST'])
+@login_required
+def zone_orientation_selected(project_id):
+    """Set the orientation (degrees) of every selected zone."""
+    project = get_project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+
+    try:
+        zone_ids = [int(v) for v in request.form.getlist('zone_ids')]
+    except ValueError:
+        zone_ids = []
+    if not zone_ids:
+        flash('Select at least one zone / اختر منطقة واحدة على الأقل', 'warning')
+        return redirect(url_for('geometry.zones_view', project_id=project_id))
+
+    raw = request.form.get('orientation_deg', '').strip().rstrip('\u00b0').strip()
+    try:
+        value = float(raw.replace(',', '.'))
+    except ValueError:
+        value = None
+    if value is None or not math.isfinite(value):
+        flash('Orientation must be a number of degrees / يجب أن يكون الاتجاه رقماً بالدرجات', 'danger')
+        return redirect(url_for('geometry.zones_view', project_id=project_id))
+
+    degrees = round(value % 360.0, 1)
+    point = compass_from_bearing(degrees)
+    result = mongo.db.zones.update_many(
+        {'id': {'$in': zone_ids}, 'project_id': project_id},
+        {'$set': {'orientation': point, 'orientation_deg': degrees}})
+    flash('Zone orientation set to %g\u00b0 (%s) for %d zone(s) / تم ضبط اتجاه المناطق'
+          % (degrees, point, result.matched_count), 'success')
+    return redirect(url_for('geometry.zones_view', project_id=project_id))
+
+
 @geometry_bp.route('/<int:project_id>/zones/<int:zone_id>/rename', methods=['POST'])
 @login_required
 def zone_rename(project_id, zone_id):

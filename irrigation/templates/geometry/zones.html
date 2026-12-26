@@ -53,6 +53,14 @@
                                 title="Edit / تعديل">
                                 <i class="bi bi-pencil"></i>
                             </button>
+                            <button
+                                class="btn btn-circle btn-sm btn-outline-secondary"
+                                id="zoneOrientationBtn" type="button"
+                                onclick="zoneOrientationSelected()"
+                                disabled
+                                title="Set the orientation of the selected zones / ضبط اتجاه المناطق المحددة">
+                                <i class="bi bi-compass"></i>
+                            </button>
                             <form method="POST" id="removeZonesForm"
                                 action="{{ url_for('geometry.zone_remove', project_id=project.id) }}"
                                 class="d-inline">
@@ -602,6 +610,43 @@
     </div>
 </div>
 
+<!-- Selected Zones Orientation Modal -->
+<div class="modal fade" id="zoneOrientationSelectedModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content modal-green">
+            <form method="POST"
+                action="{{ url_for('geometry.zone_orientation_selected', project_id=project.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-compass"></i> Change Orientation (°) / تغيير الاتجاه</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-2">
+                        Zones selected / المناطق المحددة: <b id="zoneOrientationSelectedCount">0</b>
+                    </p>
+                    <div id="zoneOrientationSelectedList"></div>
+                    <div class="mb-3">
+                        <label class="form-label" for="zoneOrientationSelectedDeg">Orientation (°) / الاتجاه (درجة)</label>
+                        <input type="number" class="form-control zone-orientation-input"
+                               id="zoneOrientationSelectedDeg" name="orientation_deg"
+                               data-hint="zoneOrientationSelectedHint"
+                               min="0" max="359.9" step="0.1" required value="0">
+                        <div class="form-text">
+                            0° = North, clockwise. Saved as the nearest of the 32 compass points.
+                            / 0° = الشمال، مع عقارب الساعة، ويُحفظ كأقرب نقطة من 32 نقطة.
+                        </div>
+                        <div class="fw-semibold mt-2" id="zoneOrientationSelectedHint"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close / إغلاق</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Save / حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Split Selected Zones Modal -->
 <div class="modal fade" id="splitZoneSelectedModal" tabindex="-1">
     <div class="modal-dialog">
@@ -1010,10 +1055,12 @@ function updateZoneToolbar() {
     const renameBtn = document.getElementById('zoneRenameBtn');
     const editBtn = document.getElementById('zoneEditBtn');
     const removeBtn = document.getElementById('zoneRemoveBtn');
+    const orientationBtn = document.getElementById('zoneOrientationBtn');
     if (addBtn) addBtn.disabled = count !== 0;
     if (renameBtn) renameBtn.disabled = count !== 1;
     if (editBtn) editBtn.disabled = count !== 1;
     if (removeBtn) removeBtn.disabled = count === 0;
+    if (orientationBtn) orientationBtn.disabled = count === 0;
 }
 
 // Map widget: split one or several selected sectors into zones, with an
@@ -1114,6 +1161,23 @@ function zoneEditSelected() {
     const selected = document.querySelectorAll('.zone-checkbox:checked');
     if (selected.length !== 1) return;
     bootstrap.Modal.getOrCreateInstance(document.getElementById('editZoneModal' + selected[0].value)).show();
+}
+
+function zoneOrientationSelected() {
+    const selected = document.querySelectorAll('.zone-checkbox:checked');
+    if (!selected.length) return;
+    const list = document.getElementById('zoneOrientationSelectedList');
+    list.innerHTML = '';
+    selected.forEach(cb => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'zone_ids';
+        input.value = cb.value;
+        list.appendChild(input);
+    });
+    const count = document.getElementById('zoneOrientationSelectedCount');
+    if (count) count.textContent = selected.length;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('zoneOrientationSelectedModal')).show();
 }
 
 function zoneRemoveSelected() {
