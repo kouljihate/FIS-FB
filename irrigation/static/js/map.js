@@ -387,6 +387,22 @@ function findBoundaryLayer() {
     return found;
 }
 
+// One map from checkbox value to the checkbox itself, per selector.  The map
+// is built once: a fresh DOM search for every feature made a large orchard
+// (thousands of trees) freeze the page while the map was filled.
+let checkboxIndex = null;
+function checkboxForFeature(selector, id) {
+    if (!selector) return null;
+    if (!checkboxIndex || checkboxIndex.selector !== selector) {
+        const map = new Map();
+        document.querySelectorAll(selector).forEach(function (input) {
+            map.set(String(input.value), input);
+        });
+        checkboxIndex = { selector: selector, map: map };
+    }
+    return checkboxIndex.map.get(String(id)) || null;
+}
+
 function addGeometryFeatures(data) {
     if (!data) return;
     data = filterHiddenFeatures(data);
@@ -1590,10 +1606,7 @@ function initMap(elementId, geojsonUrl, options = {}) {
                     // one this lookup would run (and find nothing) per feature,
                     // which is costly on a large orchard.
                     const checkboxSelector = options.selectable.checkboxSelector;
-                    const checkbox = checkboxSelector
-                        ? Array.from(document.querySelectorAll(checkboxSelector))
-                            .find((input) => input.value === String(properties.id))
-                        : null;
+                    const checkbox = checkboxForFeature(checkboxSelector, properties.id);
                     const setSelectedStyle = (selected) => {
                         layer._geometrySelected = selected;
                         if (layer.setStyle) {

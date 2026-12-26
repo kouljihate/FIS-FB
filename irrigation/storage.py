@@ -571,11 +571,68 @@ class EmbeddedCollection:
         doc.setdefault("_id", stored["_id"])
         return InsertOneResult(stored["_id"])
 
+    def _parent_field(self, doc: dict):
+        """The key that links this collection's document to its parent list."""
+        if self.name == "trees":
+            return doc.get("row_id")
+        if self.name == "tree_rows":
+            return doc.get("zone_id")
+        if self.name == "zones":
+            return doc.get("sector_id")
+        return None
+
+    def _parent_lookup(self, project: dict) -> dict:
+        """Parent id -> child list, built once for a bulk insert."""
+        lookup = {}
+        for sector in project.get("sectors") or []:
+            if self.name == "zones":
+                lookup[sector.get("id")] = sector.setdefault("zones", [])
+                continue
+            for zone in sector.get("zones") or []:
+                if self.name == "tree_rows":
+                    lookup[zone.get("id")] = zone.setdefault("rows", [])
+                    continue
+                for row in zone.get("rows") or []:
+                    if self.name == "trees":
+                        lookup[row.get("id")] = row.setdefault("trees", [])
+        return lookup
+
     def insert_many(self, docs: Iterable[dict], **kwargs):
+        """Insert many documents at once.
+
+        The parent list of each document is found through a lookup built once,
+        and the caches are cleared once at the end.  One insert at a time made
+        a large generation quadratic: every insert dropped the id index and the
+        next insert rebuilt it over the whole project.
+        """
         inserted = []
+        entries = {}
+        lookups = {}
         for doc in docs:
-            result = self.insert_one(doc)
-            inserted.append(result.inserted_id)
+            self.storage.require_project(doc.get("project_id"))
+            stored = copy.deepcopy(doc)
+            if "_id" not in stored:
+                stored["_id"] = ObjectId()
+            project_id = int(stored["project_id"])
+            entry = self._entry(project_id)
+            entries[project_id] = entry
+            if self.name == "piping_reports":
+                entry["doc"].setdefault("reports", {})["piping"] = stored
+            else:
+                lookup = lookups.get(project_id)
+                if lookup is None:
+                    lookup = self._parent_lookup(entry["doc"])
+                    lookups[project_id] = lookup
+                parent = lookup.get(self._parent_field(stored))
+                if parent is not None:
+                    parent.append(stored)
+                else:
+                    self._parent_array(entry["doc"], stored).append(stored)
+            entry["dirty"] = True
+            doc.setdefault("_id", stored["_id"])
+            inserted.append(stored["_id"])
+        for entry in entries.values():
+            self._invalidate(entry)
         return InsertManyResult(inserted)
 
     def _apply_update(self, target: dict, update: dict) -> bool:

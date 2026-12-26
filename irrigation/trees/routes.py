@@ -732,7 +732,11 @@ def trees_generate(project_id):
     for row in rows:
         rows_by_zone.setdefault(row.get('zone_id'), []).append(row)
 
-    total = 0
+    # All new trees take consecutive ids, read once, and are stored in one
+    # insert.  One id lookup and one insert per tree took minutes on a large
+    # orchard, because each insert cleared the storage caches.
+    next_tree_id = _gid('trees')
+    new_trees = []
     for zone_id, zone_rows in rows_by_zone.items():
         setup = zone_setups.get(zone_id) or all_setup or {}
         tree_spacing = setup.get('spacing_m') or fallback_spacing
@@ -772,7 +776,7 @@ def trees_generate(project_id):
                 variety_pct = None
 
             tree = {
-                'id': _gid('trees'),
+                'id': next_tree_id,
                 'project_id': project_id,
                 'zone_id': row.get('zone_id'),
                 'row_id': row['id'],
@@ -788,8 +792,12 @@ def trees_generate(project_id):
                 'validated': False,
                 'visits': []
             }
-            mongo.db.trees.insert_one(tree)
-            total += 1
+            next_tree_id += 1
+            new_trees.append(tree)
+
+    if new_trees:
+        mongo.db.trees.insert_many(new_trees)
+    total = len(new_trees)
 
     flash(f'Generated {total} trees / تم إنشاء {total} شجرة', 'success')
     return redirect(url_for('trees.trees_view', project_id=project_id))

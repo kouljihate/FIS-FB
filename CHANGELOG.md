@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.12 - 2026-12-26
+
+### Fixed
+- Generate Trees on page 6.1 is fast again. New trees get one id block and are saved in one insert, not one insert per tree. The Trees map finds a feature's checkbox from one lookup table, not a full page search per tree. A 9,610-tree orchard now generates in about 2 s and its map loads in about 2.5 s.
+
 ## 0.5.11 - 2026-12-26
 
 ### Added
