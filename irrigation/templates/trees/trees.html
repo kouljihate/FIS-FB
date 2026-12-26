@@ -727,23 +727,20 @@ function treesRemoveSelected() {
     }
 }
 
+// Badge inside the search input: checked trees / trees currently found.
+// It counts the trees the filter keeps (not only the trees on this page).
 function updateTreeBadge() {
     const badge = document.getElementById('treeRowCount');
     if (!badge) return;
-    let total = 0;
+    const rows = treePaginationState.filteredRows || [];
     let selected = 0;
-    const rows = document.querySelectorAll('#treesTableBody tr[data-short-name]');
     rows.forEach(function (tr) {
-        if (!tr.querySelector('.tree-checkbox')) return;
-        total += 1;
-        if (tr.style.display !== 'none' && tr.querySelector('.tree-checkbox').checked) selected += 1;
+        const cb = tr.querySelector('.tree-checkbox');
+        if (cb && cb.checked) selected += 1;
     });
-    if (badge) {
-        badge.textContent = selected + '/' + total;
-        badge.classList.toggle('text-bg-primary', selected > 0);
-        badge.classList.toggle('text-bg-secondary', selected === 0);
-    }
-    console.log('updateTreeBadge: total=', total, 'selected=', selected);
+    badge.textContent = selected + '/' + rows.length;
+    badge.classList.toggle('text-bg-primary', selected > 0);
+    badge.classList.toggle('text-bg-secondary', selected === 0);
 }
 
 // Header ordering: a click sorts by that column, a second click reverses it.
@@ -866,6 +863,7 @@ function setupTreeSearch() {
         treePaginationState.filteredRows = rows.filter(r => r.style.display !== 'none');
         treePaginationState.currentPage = 1;
         renderTreePage();
+        updateTreesToolbar();
     }
     
     // Expose globally for other functions

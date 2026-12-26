@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.13 - 2026-12-26
+
+### Fixed
+- the badge in the Trees search box showed the total tree count while a filter was active. It now counts the filtered trees found, like the Rows page (checked / found). The badge also updates as soon as the filter changes.
+
 ## 0.5.12 - 2026-12-26
 
 ### Fixed
