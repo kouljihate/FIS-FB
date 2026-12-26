@@ -548,6 +548,7 @@ def tree_add(project_id):
     name_ar = request.form.get('name_ar', '').strip()
     lng = request.form.get('lng', type=float)
     lat = request.form.get('lat', type=float)
+    tree_type = request.form.get('tree_type', '').strip()
     variety_en = request.form.get('variety_en', 'Olive').strip()
     variety_ar = request.form.get('variety_ar', 'زيتون').strip()
     drips_per_tree = request.form.get('drips_per_tree', default=2, type=int)
@@ -567,6 +568,7 @@ def tree_add(project_id):
         'name_en': name_en or f'T{zone_id}-{row_id}',
         'name_ar': name_ar or f'شجرة {zone_id}-{row_id}',
         'geometry': geometry,
+        'tree_type': tree_type,
         'variety_en': variety_en,
         'variety_ar': variety_ar,
         'variety_pct': None,
@@ -590,6 +592,7 @@ def tree_edit(project_id):
     tree_id = request.form.get('tree_id', type=int)
     name_en = request.form.get('name_en', '').strip()
     name_ar = request.form.get('name_ar', '').strip()
+    tree_type = request.form.get('tree_type', '').strip()
     variety_en = request.form.get('variety_en', '').strip()
     variety_ar = request.form.get('variety_ar', '').strip()
     spacing_m = request.form.get('spacing_m', default=4, type=float)
@@ -607,6 +610,7 @@ def tree_edit(project_id):
     update_data = {
         'name_en': name_en or tree.get('name_en'),
         'name_ar': name_ar or tree.get('name_ar'),
+        'tree_type': tree_type,
         'variety_en': variety_en,
         'variety_ar': variety_ar,
         'spacing_m': spacing_m,
@@ -783,6 +787,7 @@ def trees_generate(project_id):
                 'name_en': f'T{row["id"]}-{i+1}',
                 'name_ar': f'شجرة {row["id"]}-{i+1}',
                 'geometry': point_geojson,
+                'tree_type': '',
                 'variety_en': variety_en,
                 'variety_ar': variety_ar,
                 'variety_pct': variety_pct,

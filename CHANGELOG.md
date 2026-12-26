@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.14 - 2026-12-26
+
+### Added
+- Tree Type column in the Trees table, before Variety, with header sort, and Tree Type in the Add and Edit Tree forms (stored as tree_type)|Changed: the Trees search box also matches Tree Type and Variety
+
 ## 0.5.13 - 2026-12-26
 
 ### Fixed

@@ -27,7 +27,7 @@
             <table class="table table-hover table-sm mb-0" id="treesTable">
 <thead>
                     <tr class="table-light">
-                        <th colspan="9" class="text-center">
+                        <th colspan="10" class="text-center">
                             <button class="btn btn-circle btn-outline-success" id="treeSetupBtn" type="button"
                                     data-bs-toggle="modal" data-bs-target="#treeSetupModal" title="Tree Setup / إعداد الشجرة">
                                 <i class="bi bi-tree"></i>
@@ -53,7 +53,7 @@
                         </th>
                     </tr>
                     <tr class="table-light">
-                        <th colspan="9" class="text-center align-middle">
+                        <th colspan="10" class="text-center align-middle">
                             <div class="input-group input-group-sm search-zone">
                                 <div class="search-field">
                                     <input type="text" id="treeSearch" class="form-control search-input"
@@ -83,6 +83,9 @@
                             <span class="ar-text">الاسم المختصر</span><br>Short Name
                             <span class="tree-sort-icon ms-1" data-sort-icon="short_name" style="opacity:.45">⇅</span>
                         </th>
+                        <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('tree_type')" title="Order by Tree Type / ترتيب حسب نوع الشجرة">
+                            Tree Type <span class="tree-sort-icon ms-1" data-sort-icon="tree_type" style="opacity:.45">⇅</span>
+                        </th>
                         <th class="text-center" style="cursor:pointer" onclick="sortTreesByColumn('variety')" title="Order by Variety / ترتيب حسب النوع">
                             Variety (EN) <span class="tree-sort-icon ms-1" data-sort-icon="variety" style="opacity:.45">⇅</span>
                         </th>
@@ -105,6 +108,7 @@
                         <td class="text-center">{{ t.name_en }}</td>
                         <td class="text-center">{{ t.row_id }}</td>
                         <td class="text-center"><code>{{ t.short_name }}</code></td>
+                        <td class="text-center">{{ t.tree_type }}</td>
                         <td class="text-center">{{ t.variety_en }}</td>
                         <td class="text-center">{{ t.spacing_m }} m</td>
                         <td class="text-center">{{ t.drips_per_tree }}</td>
@@ -117,7 +121,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="9" class="text-center text-muted text-warning py-3 fs-2">No trees yet  - لا توجد أشجار</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted text-warning py-3 fs-2">No trees yet  - لا توجد أشجار</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -211,6 +215,10 @@
                             <input type="number" name="lat" step="any" class="form-control" placeholder="Lat">
                         </div>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tree Type / نوع الشجرة</label>
+                        <input type="text" name="tree_type" class="form-control" placeholder="e.g. Olive / مثال: زيتون">
+                    </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
                             <label class="form-label">Variety (EN)</label>
@@ -259,6 +267,10 @@
                             <label class="form-label">Name (AR)</label>
                             <input type="text" name="name_ar" id="editTreeNameAr" class="form-control">
                         </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tree Type / نوع الشجرة</label>
+                        <input type="text" name="tree_type" id="editTreeType" class="form-control">
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
@@ -763,10 +775,11 @@ const treeSortColumns = {
     name: function (tr) { return treeCellText(tr, 3).toLowerCase(); },
     row: function (tr) { return treeCellNumber(tr, 4); },
     short_name: function (tr) { return (tr.getAttribute('data-short-name') || '').toLowerCase(); },
-    variety: function (tr) { return treeCellText(tr, 6).toLowerCase(); },
-    spacing: function (tr) { return treeCellNumber(tr, 7); },
-    drips: function (tr) { return treeCellNumber(tr, 8); },
-    validated: function (tr) { return tr.querySelector('td:nth-child(9) .bg-success') ? 1 : 0; }
+    tree_type: function (tr) { return treeCellText(tr, 6).toLowerCase(); },
+    variety: function (tr) { return treeCellText(tr, 7).toLowerCase(); },
+    spacing: function (tr) { return treeCellNumber(tr, 8); },
+    drips: function (tr) { return treeCellNumber(tr, 9); },
+    validated: function (tr) { return tr.querySelector('td:nth-child(10) .bg-success') ? 1 : 0; }
 };
 
 function sortTreesByColumn(key) {
@@ -854,7 +867,12 @@ function setupTreeSearch() {
             const shortName = (tr.getAttribute('data-short-name') || '').toLowerCase();
             const nameCell = tr.querySelector('td:nth-child(3)');
             const nameText = (nameCell ? nameCell.textContent : '').toLowerCase();
-            const visible = q === '' || (shortName.indexOf(q) !== -1) || (nameText.indexOf(q) !== -1);
+            const treeTypeCell = tr.querySelector('td:nth-child(6)');
+            const treeTypeText = (treeTypeCell ? treeTypeCell.textContent : '').toLowerCase();
+            const varietyCell = tr.querySelector('td:nth-child(7)');
+            const varietyText = (varietyCell ? varietyCell.textContent : '').toLowerCase();
+            const visible = q === '' || (shortName.indexOf(q) !== -1) || (nameText.indexOf(q) !== -1)
+                || (treeTypeText.indexOf(q) !== -1) || (varietyText.indexOf(q) !== -1);
             tr.style.display = visible ? '' : 'none';
             if (visible) visibleCount++;
         });
@@ -1042,13 +1060,15 @@ function openEditTreeModal() {
     const nameAr = checkbox.dataset.nameAr || '';
     const rowId = tr.querySelector('td:nth-child(4)').textContent.trim();
     const shortName = tr.querySelector('td:nth-child(5) code').textContent.trim();
-    const varietyEn = tr.querySelector('td:nth-child(6)').textContent.trim();
-    const dripsText = tr.querySelector('td:nth-child(8)').textContent.trim();
-    const spacingText = tr.querySelector('td:nth-child(7)').textContent.trim();
+    const treeType = tr.querySelector('td:nth-child(6)').textContent.trim();
+    const varietyEn = tr.querySelector('td:nth-child(7)').textContent.trim();
+    const spacingText = tr.querySelector('td:nth-child(8)').textContent.trim();
+    const dripsText = tr.querySelector('td:nth-child(9)').textContent.trim();
 
     document.getElementById('editTreeId').value = treeId;
     document.getElementById('editTreeNameEn').value = nameEn;
     document.getElementById('editTreeNameAr').value = nameAr;
+    document.getElementById('editTreeType').value = treeType;
     document.getElementById('editTreeVarietyEn').value = varietyEn;
     document.getElementById('editTreeVarietyAr').value = '';
     document.getElementById('editTreeDrips').value = dripsText || 2;
