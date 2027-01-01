@@ -1048,6 +1048,19 @@ def lab_ai(project_id):
     return redirect(url_for('followup.lab', project_id=project_id))
 
 
+@followup_bp.route('/<int:project_id>/lab/ai/clear', methods=['POST'])
+@login_required
+def lab_ai_clear(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    mongo.db.projects.update_one({'id': project_id},
+                                 {'$unset': {'lab_ai': ''}})
+    flash('AI analysed result cleared / تم مسح نتيجة التحليل بالذكاء الاصطناعي',
+          'success')
+    return redirect(url_for('followup.lab', project_id=project_id))
+
+
 @followup_bp.route('/<int:project_id>/lab/upload/analyse', methods=['POST'])
 @login_required
 def lab_upload_ai(project_id):

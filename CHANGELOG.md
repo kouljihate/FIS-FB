@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.21 - 2027-01-01
+
+### Added
+- Clear circle button at the right side of the AI Analyses result card header. It clears the AI result.
+
 ## 0.5.20 - 2027-01-01
 
 ### Added

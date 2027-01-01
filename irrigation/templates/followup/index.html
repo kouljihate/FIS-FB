@@ -585,12 +585,21 @@
 
 {% if lab_ai and not lab_ai.result_kind %}
 <div class="card shadow-sm mb-3">
-    <div class="card-header">
-        <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
-        {% if lab_ai.source %}
-        <span class="badge bg-secondary ms-2">{{ lab_ai.source }}</span>
-        {% endif %}
-        <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
+            {% if lab_ai.source %}
+            <span class="badge bg-secondary ms-2">{{ lab_ai.source }}</span>
+            {% endif %}
+            <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
+        </div>
+        <form method="POST" action="{{ url_for('followup.lab_ai_clear', project_id=project.id) }}"
+              onsubmit="return confirm('Clear the result? / مسح النتيجة؟');">
+            <button type="submit" class="btn btn-circle btn-sm btn-outline-danger ai-clear"
+                    title="Clear / مسح">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </form>
     </div>
     <div class="card-body">
         <div class="small text-muted mb-2">
