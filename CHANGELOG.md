@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.25 - 2027-01-01
+
+### Added
+- Clicking Analyse on an uploaded file saves the values read from the file as analysis records: water files go to followup.water (Water Analyses card), soil files go to followup.soil (Soil Analyses card). A new analysis of the same file replaces its old records.|Changed: The 17.2 Soil Analyses card also lists the soil records saved from uploaded files (one row per sampling depth).
+
 ## 0.5.24 - 2027-01-01
 
 ### Changed

@@ -397,6 +397,31 @@ def _lab_rows(project):
     return rows
 
 
+def _upload_soil_rows(soil_records):
+    """Rows of the soil analyses saved from an uploaded file, for the soil card."""
+    rows = []
+    for record in soil_records:
+        if not record.get('upload_id'):
+            continue
+        values = {'ph_water': record.get('ph'), 'ec': record.get('ec'),
+                  'om': record.get('om'), 'p2o5': record.get('p'),
+                  'k2o': record.get('k')}
+        depth = (record.get('depth') or '').strip()
+        if depth.lower().endswith('cm'):
+            depth = depth[:-2].strip()
+        rows.append({
+            'id': record.get('id'),
+            'date': record.get('date') or '—',
+            'lab': 'Uploaded file',
+            'report_no': record.get('source_file') or '—',
+            'depth': lab_data.depth_label(depth) if depth else '—',
+            'lab_no': record.get('lab_no') or '—',
+            'cells': [lab_data.fmt(values.get(key))
+                      for key, _label in LAB_SOIL_COLUMNS],
+        })
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # Views
 # ---------------------------------------------------------------------------
@@ -429,6 +454,56 @@ def _file_extract(item):
     """Read the uploaded file and return the values found inside it."""
     root = current_app.config.get('UPLOAD_FOLDER', 'uploads')
     return pdf_extract.extract(os.path.join(root, item.get('file') or ''))
+
+
+def _save_file_analysis(project_id, project, records, item):
+    """Save the values read from one uploaded file as analysis records.
+
+    A water file lands in ``followup.water[]`` (Water Analyses card), a soil
+    file in ``followup.soil[]`` (Soil Analyses card), one record per sample.
+    A new analysis of the same file replaces its old records.
+    """
+    extraction = _file_extract(item)
+    kind = item.get('kind')
+    if kind not in ('soil', 'water'):
+        return []
+    samples = [sample for sample in (extraction.get('samples') or [])
+               if isinstance(sample, dict) and sample.get('values')]
+    if not samples:
+        return []
+    upload_id = item.get('id')
+    name = item.get('original_name') or item.get('file') or 'file'
+    today = datetime.date.today().isoformat()
+    note = 'Analysed from uploaded file / من الملف المرفوع: %s' % name
+    kept = [record for record in records[kind]
+            if record.get('upload_id') != upload_id]
+    saved = []
+    for sample in samples:
+        values = sample.get('values') or {}
+        if kind == 'water':
+            keys = ('ph', 'ec', 'tds', 'hardness', 'nitrate')
+        else:
+            keys = ('ph', 'ec', 'om', 'n', 'p', 'k')
+        if not any(values.get(key) is not None for key in keys):
+            continue
+        record = {'id': _next_id(kept), 'date': sample.get('date') or today,
+                  'notes': note, 'upload_id': upload_id, 'source_file': name}
+        for key in keys:
+            record[key] = values.get(key)
+        if kind == 'water':
+            record['source_id'] = ''
+            record['source'] = sample.get('lab_no') or name
+        else:
+            record['sector'] = ''
+            record['zone'] = ''
+            record['depth'] = sample.get('depth') or ''
+            record['lab_no'] = sample.get('lab_no') or ''
+        kept.append(record)
+        saved.append(record)
+    records[kind] = kept
+    if saved:
+        _save(project_id, project, records)
+    return saved
 
 
 def _extract_findings(item, extraction):
@@ -628,7 +703,7 @@ def _section_view(project_id, section):
                              reverse=True),
         visits=visits,
         suggestions=suggestions,
-        lab_rows=_lab_rows(project),
+        lab_rows=_lab_rows(project) + _upload_soil_rows(records['soil']),
         lab_columns=[label for _key, label in LAB_SOIL_COLUMNS],
         lab_uploads=_lab_uploads(project),
         lab_kinds=UPLOAD_KINDS,
@@ -1144,9 +1219,17 @@ def lab_upload_ai(project_id):
     else:
         records = _records(project)
         result = _ai_analysis(project, records, [item], focus=item)
+        saved = _save_file_analysis(project_id, project, records, item)
+        if saved:
+            result['saved_count'] = len(saved)
         mongo.db.projects.update_one({'id': project_id},
                                      {'$set': {'lab_ai': result}})
-        flash('File analysed / تم تحليل الملف', 'success')
+        if saved:
+            flash('File analysed and saved in the %s / تم تحليل الملف وحفظه'
+                  % ('Water Analyses' if item.get('kind') == 'water'
+                     else 'Soil Analyses'), 'success')
+        else:
+            flash('File analysed / تم تحليل الملف', 'success')
     return redirect(url_for('followup.lab', project_id=project_id))
 
 
