@@ -816,10 +816,17 @@
 <div class="card shadow-sm mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
         <strong><i class="bi bi-calendar3"></i> 6. Yearly Planning / التخطيط السنوي</strong>
-        <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
-                data-bs-target="#yearlyForm" title="Add / إضافة">
-            <i class="bi bi-plus-circle"></i>
-        </button>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal"
+                    data-bs-target="#aiCalendarModal" id="aiCalendarBtn"
+                    title="AI Calendar suggestion / اقتراح التقويم بالذكاء الاصطناعي">
+                <i class="bi bi-magic"></i> AI Calendar suggestion / اقتراح التقويم
+            </button>
+            <button class="btn btn-circle btn-sm btn-success" data-bs-toggle="collapse"
+                    data-bs-target="#yearlyForm" title="Add / إضافة">
+                <i class="bi bi-plus-circle"></i>
+            </button>
+        </div>
     </div>
     <div class="collapse" id="yearlyForm">
         <div class="card-body">
@@ -893,6 +900,41 @@
                     <tr><th colspan="5" class="text-center">Total planned activities / إجمالي الأنشطة المخططة: {{ yearly|length }}</th></tr>
                 </tfoot>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- AI Calendar suggestion Modal -->
+<div class="modal fade" id="aiCalendarModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-green">
+            <form method="POST" action="{{ url_for('followup.yearly_ai', project_id=project.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-magic"></i> AI Calendar suggestion /
+                        اقتراح التقويم بالذكاء الاصطناعي</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">
+                        The built-in AI adds the usual monthly work of the year and the soil
+                        corrections for the crops of the project.
+                        <span lang="ar">يضيف الذكاء الاصطناعي الأعمال الشهرية المعتادة
+                        وتصحيح التربة لمحاصيل المشروع.</span>
+                    </p>
+                    <label class="form-label">Year / السنة</label>
+                    <input type="number" name="year" class="form-control latin-number"
+                           min="2000" max="2100" value="{{ today[:4] }}">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        Cancel / إلغاء
+                    </button>
+                    <button type="submit" class="btn btn-warning">
+                        <i class="bi bi-magic"></i> Suggest and add / اقترح وأضف
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

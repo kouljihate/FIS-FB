@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.16 - 2027-01-01
+
+### Added
+- AI Calendar suggestion button near the + button on page 17.8 (Yearly Planning); it adds the 12 monthly orchard activities of the selected year and soil corrections for the crops of the project, without duplicates
+
 ## 0.5.15 - 2027-01-01
 
 ### Added

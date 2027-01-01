@@ -945,6 +945,94 @@ def lab_ai(project_id):
     return redirect(url_for('followup.lab', project_id=project_id))
 
 
+# ---------------------------------------------------------------------------
+# 6b. AI Calendar suggestion for Yearly Planning
+# ---------------------------------------------------------------------------
+#: The usual orchard work of the year: month -> (activity, note).
+YEARLY_CALENDAR = (
+    (1, 'Winter pruning', 'Prune the trees before the new growth / التقليم الشتوي'),
+    (2, 'Shredded wood and compost', 'Add compost or manure around the trees / أضف السماد العضوي'),
+    (3, 'Base fertiliser', 'Apply phosphate at the start of the growth / أضف الفوسفات في بداية النمو'),
+    (4, 'Irrigation check', 'Check the drippers, the filters and the valves / افحص النقاطات والمصفيات'),
+    (5, 'Potassium and calcium', 'Feed potassium and calcium for the fruit set / أضف البوتاسيوم والكالسيوم'),
+    (6, 'Summer irrigation follow-up', 'Check the water balance and the pump hours / راقب ميزان الماء'),
+    (7, 'Pest and disease watch', 'Watch the leaves and the fruit, treat if needed / راقب الآفات والأمراض'),
+    (8, 'Fruit thinning and potassium', 'Thin the fruit and keep the potassium high / خف الثمار وأضف البوتاسيوم'),
+    (9, 'Harvest and soil sampling', 'Start the harvest and take soil samples / ابدأ الحصاد وخذ عينات التربة'),
+    (10, 'Soil analysis', 'Send the soil samples to the laboratory / أرسل عينات التربة للمخبر'),
+    (11, 'Harvest and cover crop', 'Finish the harvest and sow a cover crop if needed / أنه الحصاد وازرع غطاء نباتيا'),
+    (12, 'Year review and next plan', 'Review the season and prepare the next year plan / راجع الموسم وحضّر خطة العام القادم'),
+)
+
+#: Soil notes that ask for an action, not a status.
+_STATUS_NOTES = ('within range', 'No soil analysis')
+
+
+def _calendar_suggestions(project, records, year):
+    """Suggested yearly entries: the monthly work and the soil corrections."""
+    plants = _plants(project)
+    crops = ', '.join(sorted(plants)) or '—'
+    rows = []
+    for month, activity, note in YEARLY_CALENDAR:
+        rows.append({
+            'date': '%04d-%02d-15' % (year, month),
+            'sector': '',
+            'zone': '',
+            'activity': activity,
+            'notes': '%s — Crops / المحاصيل: %s' % (note, crops),
+        })
+
+    _zones, suggestions = _suggestions(project, records)
+    for row in suggestions:
+        actions = [text for text in row['notes']
+                   if not any(status in text for status in _STATUS_NOTES)]
+        if not actions:
+            continue
+        rows.append({
+            'date': '%04d-03-01' % year,
+            'sector': '',
+            'zone': '',
+            'activity': 'Soil correction: %s' % row['plant'],
+            'notes': ' | '.join(actions[:3]),
+        })
+    return rows
+
+
+@followup_bp.route('/<int:project_id>/yearly/ai', methods=['POST'])
+@login_required
+def yearly_ai(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    try:
+        year = int(_text('year'))
+    except ValueError:
+        year = datetime.date.today().year
+    if year < 2000 or year > 2100:
+        year = datetime.date.today().year
+
+    records = _records(project)
+    existing = {(item.get('date'), item.get('activity'))
+                for item in records['yearly']}
+    added = 0
+    for row in _calendar_suggestions(project, records, year):
+        if (row['date'], row['activity']) in existing:
+            continue
+        row['id'] = _next_id(records['yearly'])
+        records['yearly'].append(row)
+        existing.add((row['date'], row['activity']))
+        added += 1
+
+    if added:
+        _save(project_id, project, records)
+        flash('AI calendar suggestion: %d entries added for %d / تمت إضافة %d بند'
+              % (added, year, added), 'success')
+    else:
+        flash('The %d plan already holds every suggestion / الخطة تحتوي كل الاقتراحات'
+              % year, 'info')
+    return redirect(url_for('followup.yearly', project_id=project_id))
+
+
 # Generic section dispatcher for other slug spellings
 @followup_bp.route('/<int:project_id>/<section>')
 @login_required
