@@ -1,6 +1,6 @@
 # FIS (Farming Irrigation System)
 
-Version: **0.5.19**
+Version: **0.5.20**
 
 FIS is a Flask irrigation-planning application for organizing farm projects, field geometry, irrigation networks, trees, and engineering validation.
 

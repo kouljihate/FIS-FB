@@ -337,6 +337,52 @@
 
 {% elif section == 'lab' %}
 {#- 7. Laboratory analyses: the soil reports and the water analyses -#}
+{% macro file_result(result) %}
+<div class="card-body border-top">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <strong class="small"><i class="bi bi-magic"></i> Analysis result / نتيجة التحليل</strong>
+        {% if result.source %}
+        <span class="badge bg-secondary">{{ result.source }}</span>
+        {% endif %}
+        <span class="small text-muted latin-number">{{ result.generated_at }}</span>
+    </div>
+    {% if result.rows %}
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-2">
+            <thead>
+                <tr>
+                    <th>Parameter<br><span class="ar-text">القياس</span></th>
+                    {% for column in result.columns %}
+                    <th class="text-center latin-number">{{ column }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in result.rows %}
+                <tr class="align-middle">
+                    <td>{{ row.label }}</td>
+                    {% for cell in row.cells %}
+                    <td class="text-center latin-number">{{ cell }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% if result.findings %}
+    <ul class="mb-0 ps-3 small">
+        {% for item in result.findings %}
+        <li class="text-{{ 'danger' if item.level == 'danger' else
+                           'warning' if item.level == 'warning' else
+                           'muted' if item.level == 'secondary' else 'success' }}">
+            {{ item.text }}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endmacro %}
 <div class="card shadow-sm mb-3">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <strong><i class="bi bi-cloud-arrow-up"></i> Upload analyses / رفع التحاليل</strong>
@@ -480,6 +526,9 @@
     <div class="card-body p-0">
         {{ lab_table(lab_columns, lab_rows, url_for('analyses.lab', project_id=project.id)) }}
     </div>
+    {% if lab_ai and lab_ai.result_kind == 'soil' %}
+    {{ file_result(lab_ai) }}
+    {% endif %}
 </div>
 
 <div class="card shadow-sm">
@@ -529,9 +578,12 @@
             </table>
         </div>
     </div>
+    {% if lab_ai and lab_ai.result_kind == 'water' %}
+    {{ file_result(lab_ai) }}
+    {% endif %}
 </div>
 
-{% if lab_ai %}
+{% if lab_ai and not lab_ai.result_kind %}
 <div class="card shadow-sm mb-3">
     <div class="card-header">
         <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>

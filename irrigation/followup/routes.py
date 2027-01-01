@@ -574,10 +574,13 @@ def _ai_analysis(project, records, uploads, focus=None):
                     % (len(uploads), counts['soil'], counts['water']),
         })
 
-    return {
+    result = {
         'generated_at': datetime.datetime.now().replace(
             microsecond=0).isoformat(sep=' '),
         'source': (focus or {}).get('original_name') or '',
+        'result_kind': ((focus or {}).get('kind') or '') if focus else '',
+        'columns': [],
+        'rows': [],
         'land_percent': land['percent'] if land else None,
         'land_label': land['label'] if land else '',
         'land_tone': land['tone'] if land else 'secondary',
@@ -587,6 +590,15 @@ def _ai_analysis(project, records, uploads, focus=None):
         'upload_count': len(uploads),
         'findings': findings,
     }
+    if focus:
+        if focus_ext.get('rows'):
+            result['columns'] = focus_ext['columns']
+            result['rows'] = focus_ext['rows']
+        else:
+            table = _recorded_table(records, focus.get('kind'))
+            result['columns'] = table['columns']
+            result['rows'] = table['rows']
+    return result
 
 
 def _section_view(project_id, section):

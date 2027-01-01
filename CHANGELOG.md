@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.20 - 2027-01-01
+
+### Added
+- Analysis result block with table and findings inside the Soil Analyses card and the Water Analyses card.|Changed: AI Analyses result card shows only the result of the AI Analyses button.
+
 ## 0.5.19 - 2027-01-01
 
 ### Changed
