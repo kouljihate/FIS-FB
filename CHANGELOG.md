@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.23 - 2027-01-01
+
+### Added
+- Yearly Planning shows one 12-month yearly calendar per tree type and, at the end, a global calendar that mixes all crops. Each plan entry has a Tree / Crop field.|Changed: AI Calendar suggestion adds one calendar per tree type of the project and the soil corrections; it falls back to one generic calendar when the project has no trees.
+
 ## 0.5.22 - 2027-01-01
 
 ### Added

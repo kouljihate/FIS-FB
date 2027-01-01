@@ -892,6 +892,33 @@
 </div>
 {% elif section == 'yearly' %}
 {#- 6. Yearly Planning: the activities planned for the year -#}
+{% macro month_grid(calendar, show_crop=false) %}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2">
+    {% for month in calendar.months %}
+    <div class="col">
+        <div class="border rounded p-2 h-100">
+            <div class="fw-bold small mb-1">
+                {{ month.name_en }} <span class="text-muted">/ {{ month.name_ar }}</span>
+            </div>
+            {% for entry in month.entries %}
+            <div class="small mb-1">
+                <span class="badge bg-primary latin-number">{{ entry.date[8:10] }}</span>
+                {{ entry.activity }}
+                {% if show_crop %}
+                <span class="badge bg-secondary">{{ entry.crop }}</span>
+                {% endif %}
+                {% if entry.notes %}
+                <div class="text-muted">{{ entry.notes }}</div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="small text-muted">—</div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endmacro %}
 <div class="card shadow-sm mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
         <strong><i class="bi bi-calendar3"></i> 6. Yearly Planning / التخطيط السنوي</strong>
@@ -919,7 +946,16 @@
                         <label class="form-label">Planned date / التاريخ المخطط</label>
                         <input type="date" name="date" class="form-control" value="{{ today }}">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-3">
+                        <label class="form-label">Tree / Crop / الشجرة / المحصول</label>
+                        <select name="crop" class="form-select">
+                            <option value="">All crops / كل المحاصيل</option>
+                            {% for calendar in yearly_calendars.crops %}
+                            <option value="{{ calendar.name }}">{{ calendar.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
                         <label class="form-label">Activity / النشاط</label>
                         <input type="text" name="activity" class="form-control" required
                                placeholder="Fertilise the olive rows / تسميد صفوف الزيتون">
@@ -944,6 +980,7 @@
                 <thead>
                     <tr>
                         <th>Date<br><span class="ar-text">التاريخ</span></th>
+                        <th>Tree / Crop<br><span class="ar-text">الشجرة / المحصول</span></th>
                         <th>Activity<br><span class="ar-text">النشاط</span></th>
                         <th>Sector / Zone<br><span class="ar-text">القطاع / المنطقة</span></th>
                         <th>Notes<br><span class="ar-text">ملاحظات</span></th>
@@ -954,6 +991,7 @@
                     {% for record in yearly %}
                     <tr class="align-middle">
                         <td class="latin-number">{{ record.date or '—' }}</td>
+                        <td>{{ record.crop or 'All crops' }}</td>
                         <td><strong>{{ record.activity or '—' }}</strong></td>
                         <td>{% if record.sector or record.zone %}{{ record.sector or '' }}{% if record.sector and record.zone %} — {% endif %}{{ record.zone or '' }}{% else %}—{% endif %}</td>
                         <td>{{ record.notes or '—' }}</td>
@@ -969,18 +1007,36 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">
+                        <td colspan="6" class="text-center text-muted py-4">
                             No yearly plan yet / لا توجد خطة سنوية بعد
                         </td>
                     </tr>
                     {% endfor %}
                 </tbody>
                 <tfoot class="table-light">
-                    <tr><th colspan="5" class="text-center">Total planned activities / إجمالي الأنشطة المخططة: {{ yearly|length }}</th></tr>
+                    <tr><th colspan="6" class="text-center">Total planned activities / إجمالي الأنشطة المخططة: {{ yearly|length }}</th></tr>
                 </tfoot>
             </table>
         </div>
     </div>
+</div>
+
+{% for calendar in yearly_calendars.crops %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-calendar3"></i> Yearly Calendar — {{ calendar.name }} /
+            التقويم السنوي — {{ calendar.name }}</strong>
+    </div>
+    <div class="card-body">{{ month_grid(calendar) }}</div>
+</div>
+{% endfor %}
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-calendar-range"></i> Global Yearly Calendar — all crops /
+            التقويم السنوي العام — كل المحاصيل</strong>
+    </div>
+    <div class="card-body">{{ month_grid(yearly_calendars.global, true) }}</div>
 </div>
 
 <!-- AI Calendar suggestion Modal -->
@@ -996,10 +1052,10 @@
                 </div>
                 <div class="modal-body">
                     <p class="mb-3">
-                        The built-in AI adds the usual monthly work of the year and the soil
-                        corrections for the crops of the project.
+                        The built-in AI adds the usual monthly work of the year for each tree
+                        type of the project, then the soil corrections.
                         <span lang="ar">يضيف الذكاء الاصطناعي الأعمال الشهرية المعتادة
-                        وتصحيح التربة لمحاصيل المشروع.</span>
+                        لكل نوع شجرة في المشروع، ثم تصحيح التربة.</span>
                     </p>
                     <label class="form-label">Year / السنة</label>
                     <input type="number" name="year" class="form-control latin-number"

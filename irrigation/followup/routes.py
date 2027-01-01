@@ -609,6 +609,9 @@ def _section_view(project_id, section):
         section = 'history'
     records = _records(project)
     zones, suggestions = _suggestions(project, records)
+    yearly = sorted(records['yearly'],
+                    key=lambda record: (record.get('date') or '',
+                                        record.get('id') or 0))
     visits = sorted(records['visits'],
                     key=lambda record: record.get('date') or '', reverse=True)
     return render_template(
@@ -631,9 +634,8 @@ def _section_view(project_id, section):
         lab_kinds=UPLOAD_KINDS,
         lab_ai=(project.get('lab_ai')
                 if isinstance(project.get('lab_ai'), dict) else None),
-        yearly=sorted(records['yearly'],
-                      key=lambda record: (record.get('date') or '',
-                                          record.get('id') or 0)),
+        yearly=yearly,
+        yearly_calendars=_yearly_calendars(project, yearly),
         today=datetime.date.today().isoformat(),
         now=datetime.datetime.now().replace(microsecond=0).isoformat(sep='T')[:16],
     )
@@ -986,6 +988,7 @@ def yearly_add(project_id):
         'date': _date('date'),
         'sector': sector,
         'zone': zone,
+        'crop': _text('crop'),
         'activity': _text('activity'),
         'notes': _text('notes'),
     }
@@ -1244,20 +1247,85 @@ YEARLY_CALENDAR = (
 #: Soil notes that ask for an action, not a status.
 _STATUS_NOTES = ('within range', 'No soil analysis')
 
+#: Month names of the yearly calendars: English and Arabic.
+CALENDAR_MONTHS = (
+    ('January', 'يناير'), ('February', 'فبراير'), ('March', 'مارس'),
+    ('April', 'أبريل'), ('May', 'ماي'), ('June', 'يونيو'),
+    ('July', 'يوليوز'), ('August', 'غشت'), ('September', 'شتنبر'),
+    ('October', 'أكتوبر'), ('November', 'نونبر'), ('December', 'دجنبر'),
+)
+
+#: The crop name of the global calendar that mixes every crop.
+GLOBAL_CROP = 'All crops'
+
+
+def _month_index(date):
+    try:
+        return int(str(date or '')[5:7])
+    except ValueError:
+        return 0
+
+
+def _calendar_months(entries, show_crop=False):
+    """The entries placed in the 12 months of the year."""
+    months = []
+    for index, (name_en, name_ar) in enumerate(CALENDAR_MONTHS, start=1):
+        rows = []
+        for entry in entries:
+            if _month_index(entry.get('date')) != index:
+                continue
+            rows.append({
+                'date': entry.get('date') or '',
+                'activity': entry.get('activity') or '—',
+                'notes': entry.get('notes') or '',
+                'crop': ((entry.get('crop') or '').strip() or GLOBAL_CROP)
+                        if show_crop else '',
+            })
+        months.append({'name_en': name_en, 'name_ar': name_ar,
+                       'entries': rows})
+    return months
+
+
+def _yearly_calendars(project, yearly):
+    """One 12-month calendar per crop, then the global one mixing every crop."""
+    names = list(_plants(project))
+    for entry in yearly:
+        crop = (entry.get('crop') or '').strip()
+        if crop and crop != GLOBAL_CROP and crop not in names:
+            names.append(crop)
+    crops = []
+    for name in names:
+        entries = [entry for entry in yearly
+                   if (entry.get('crop') or '').strip() == name]
+        crops.append({'name': name, 'months': _calendar_months(entries)})
+    return {'crops': crops,
+            'global': {'months': _calendar_months(yearly, show_crop=True)}}
+
 
 def _calendar_suggestions(project, records, year):
-    """Suggested yearly entries: the monthly work and the soil corrections."""
-    plants = _plants(project)
-    crops = ', '.join(sorted(plants)) or '—'
+    """Suggested yearly entries: one calendar per crop and the soil corrections."""
+    crops = sorted(_plants(project))
     rows = []
-    for month, activity, note in YEARLY_CALENDAR:
-        rows.append({
-            'date': '%04d-%02d-15' % (year, month),
-            'sector': '',
-            'zone': '',
-            'activity': activity,
-            'notes': '%s — Crops / المحاصيل: %s' % (note, crops),
-        })
+    for crop in crops:
+        for month, activity, note in YEARLY_CALENDAR:
+            rows.append({
+                'date': '%04d-%02d-15' % (year, month),
+                'sector': '',
+                'zone': '',
+                'crop': crop,
+                'activity': activity,
+                'notes': '%s — Tree / الشجرة: %s' % (note, crop),
+            })
+    if not crops:
+        for month, activity, note in YEARLY_CALENDAR:
+            rows.append({
+                'date': '%04d-%02d-15' % (year, month),
+                'sector': '',
+                'zone': '',
+                'crop': '',
+                'activity': activity,
+                'notes': '%s — All crops / كل المحاصيل' % note,
+            })
 
     _zones, suggestions = _suggestions(project, records)
     for row in suggestions:
@@ -1269,6 +1337,7 @@ def _calendar_suggestions(project, records, year):
             'date': '%04d-03-01' % year,
             'sector': '',
             'zone': '',
+            'crop': row['plant'],
             'activity': 'Soil correction: %s' % row['plant'],
             'notes': ' | '.join(actions[:3]),
         })
@@ -1289,15 +1358,17 @@ def yearly_ai(project_id):
         year = datetime.date.today().year
 
     records = _records(project)
-    existing = {(item.get('date'), item.get('activity'))
+    existing = {(item.get('date'), item.get('activity'),
+                 (item.get('crop') or '').strip())
                 for item in records['yearly']}
     added = 0
     for row in _calendar_suggestions(project, records, year):
-        if (row['date'], row['activity']) in existing:
+        key = (row['date'], row['activity'], (row.get('crop') or '').strip())
+        if key in existing:
             continue
         row['id'] = _next_id(records['yearly'])
         records['yearly'].append(row)
-        existing.add((row['date'], row['activity']))
+        existing.add(key)
         added += 1
 
     if added:

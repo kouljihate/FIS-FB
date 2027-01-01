@@ -4,7 +4,7 @@
 Irrigation Planning System - A Flask-based web application for irrigation planning and management.
 
 ## Current Version
-- **Version**: 0.5.22
+- **Version**: 0.5.23
 - **Last Updated**: 2027-01-01
 
 ## Architecture Overview
@@ -95,8 +95,10 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 - **History of Visit**: every recorded reading, newest first
 - **Visit**: field visit with photos/videos and observations
 - **Suggest**: suggestions derived from the readings
-- **Yearly Planning**: the activities planned for the year (date, sector/zone,
-  activity, notes) with add and remove
+- **Yearly Planning**: the activities planned for the year (date, tree/crop,
+  sector/zone, activity, notes) with add and remove; one 12-month yearly
+  calendar per tree type and, at the end, a global calendar that mixes every
+  crop; the AI Calendar suggestion adds the monthly work for each tree type
 - **Lab Analyses**: the saved soil laboratory reports (one row per sampling
   depth) and the water analyses, each in its own table
 - **Lab Result Trend**: two line graphs (Chart.js) of the recorded analyses over
@@ -242,7 +244,7 @@ Key API endpoints for rebuild:
 
 ### Version Control
 - Git branches: `project-settings-v1`
-- Version: 0.5.22
+- Version: 0.5.23
 - Changelog: CHANGELOG.md
 - **ALWAYS bump the version on every change (never forget).** Increment `__version__` in
   `irrigation/__init__.py` (patch `+1`, e.g. `0.3.44` -> `0.3.45`), add a dated `## <version> - YYYY-MM-DD`
