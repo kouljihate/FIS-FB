@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.15 - 2027-01-01
+
+### Added
+- upload buttons for soil and water analysis files and an AI Analyses button on page 17.2 (Follow Up - Lab Analyses); uploaded files are stored per project and listed for view/remove; AI analysis shows the soil score, water findings and uploaded file counts
+
 ## 0.5.14 - 2026-12-26
 
 ### Added

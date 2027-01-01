@@ -338,6 +338,162 @@
 {% elif section == 'lab' %}
 {#- 7. Laboratory analyses: the soil reports and the water analyses -#}
 <div class="card shadow-sm mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong><i class="bi bi-cloud-arrow-up"></i> Upload analyses / رفع التحاليل</strong>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-success" data-bs-toggle="collapse"
+                    data-bs-target="#soilUploadForm" id="soilUploadBtn">
+                <i class="bi bi-upload"></i> Upload Soil Analysis / رفع تحليل التربة
+            </button>
+            <button type="button" class="btn btn-sm btn-success" data-bs-toggle="collapse"
+                    data-bs-target="#waterUploadForm" id="waterUploadBtn">
+                <i class="bi bi-upload"></i> Upload Water Analysis / رفع تحليل الماء
+            </button>
+            <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal"
+                    data-bs-target="#aiAnalysesModal" id="aiAnalysesBtn">
+                <i class="bi bi-magic"></i> AI Analyses / تحليل بالذكاء الاصطناعي
+            </button>
+        </div>
+    </div>
+    <div class="collapse" id="soilUploadForm">
+        <div class="card-body">
+            <form method="POST" enctype="multipart/form-data"
+                  action="{{ url_for('followup.lab_upload', project_id=project.id) }}">
+                <input type="hidden" name="kind" value="soil">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Soil analysis file / ملف تحليل التربة</label>
+                        <input type="file" name="file" class="form-control" required
+                               accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.csv,.txt,.doc,.docx">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Note / ملاحظة</label>
+                        <input type="text" name="note" class="form-control">
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-upload"></i> Upload / رفع
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="collapse" id="waterUploadForm">
+        <div class="card-body">
+            <form method="POST" enctype="multipart/form-data"
+                  action="{{ url_for('followup.lab_upload', project_id=project.id) }}">
+                <input type="hidden" name="kind" value="water">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Water analysis file / ملف تحليل الماء</label>
+                        <input type="file" name="file" class="form-control" required
+                               accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.csv,.txt,.doc,.docx">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Note / ملاحظة</label>
+                        <input type="text" name="note" class="form-control">
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-upload"></i> Upload / رفع
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if lab_uploads %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-paperclip"></i> Uploaded analyses / التحاليل المرفوعة</strong>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Type<br><span class="ar-text">النوع</span></th>
+                        <th>File<br><span class="ar-text">الملف</span></th>
+                        <th>Note<br><span class="ar-text">ملاحظة</span></th>
+                        <th>Uploaded<br><span class="ar-text">تاريخ الرفع</span></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in lab_uploads %}
+                    <tr class="align-middle">
+                        <td>{{ item.id }}</td>
+                        <td>{{ lab_kinds.get(item.kind, item.kind) }}</td>
+                        <td>
+                            <a href="{{ url_for('auth.uploaded_file', filename=item.file) }}"
+                               target="_blank">{{ item.original_name or item.file }}</a>
+                        </td>
+                        <td>{{ item.note or '—' }}</td>
+                        <td class="latin-number">{{ item.uploaded_at or '—' }}</td>
+                        <td class="text-end">
+                            <form method="POST"
+                                  action="{{ url_for('followup.lab_upload_remove', project_id=project.id) }}"
+                                  onsubmit="return confirm('Remove this file? / إزالة هذا الملف؟');">
+                                <input type="hidden" name="record_id" value="{{ item.id }}">
+                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger"
+                                        title="Remove / إزالة">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><th colspan="6" class="text-center">Total uploaded files / إجمالي الملفات المرفوعة: {{ lab_uploads|length }}</th></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if lab_ai %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
+        <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
+    </div>
+    <div class="card-body">
+        <div class="small text-muted mb-2">
+            Soil records / تحاليل التربة: {{ lab_ai.soil_count }} ·
+            Water records / تحاليل الماء: {{ lab_ai.water_count }} ·
+            Lab reports / تقارير المخبر: {{ lab_ai.report_count }} ·
+            Uploaded files / الملفات المرفوعة: {{ lab_ai.upload_count }}
+        </div>
+        {% if lab_ai.land_percent is not none %}
+        <div class="mb-2">
+            <span class="badge bg-{{ 'success' if lab_ai.land_tone == 'success' else
+                                    'warning text-dark' if lab_ai.land_tone == 'warning' else
+                                    'danger' if lab_ai.land_tone in ('danger', 'dark') else 'primary' }}">
+                Land score (SQI): {{ '%.1f'|format(lab_ai.land_percent) }} / 100
+                {{ lab_ai.land_label }}
+            </span>
+        </div>
+        {% endif %}
+        <ul class="mb-0 ps-3">
+            {% for item in lab_ai.findings %}
+            <li class="text-{{ 'danger' if item.level == 'danger' else
+                               'warning' if item.level == 'warning' else
+                               'muted' if item.level == 'secondary' else 'success' }}">
+                {{ item.text }}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm mb-3">
     <div class="card-header">
         <strong><i class="bi bi-file-earmark-medical"></i> Soil Analyses /
             تحليل التربة</strong>
@@ -392,6 +548,36 @@
                     <tr><th colspan="9" class="text-center">Total water analyses / إجمالي تحاليل الماء: {{ water_records|length }}</th></tr>
                 </tfoot>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- AI Analyses Modal -->
+<div class="modal fade" id="aiAnalysesModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-green">
+            <form method="POST" action="{{ url_for('followup.lab_ai', project_id=project.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-magic"></i> AI Analyses /
+                        تحليل بالذكاء الاصطناعي</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    The built-in AI reads the recorded soil analyses and water analyses,
+                    then lists the weak points and the uploaded files.
+                    <span lang="ar">يقرأ الذكاء الاصطناعي تحاليل التربة والماء المسجلة،
+                    ثم يعرض نقاط الضعف والملفات المرفوعة.</span>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        Cancel / إلغاء
+                    </button>
+                    <button type="submit" class="btn btn-warning">
+                        <i class="bi bi-magic"></i> Run AI Analyses / تشغيل التحليل
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

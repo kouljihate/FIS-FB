@@ -27,7 +27,8 @@ import os
 
 from flask import (Blueprint, current_app, flash, redirect, render_template,
                    request, url_for)
-from flask_login import login_required
+from flask_login import current_user, login_required
+from werkzeug.utils import secure_filename
 
 from irrigation.access import require_project
 from irrigation.analyses import lab as lab_data
@@ -398,6 +399,105 @@ def _lab_rows(project):
 # ---------------------------------------------------------------------------
 # Views
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# 7. Lab analyses: uploaded files and the built-in AI analysis
+# ---------------------------------------------------------------------------
+ANALYSIS_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.webp',
+                       '.xls', '.xlsx', '.csv', '.txt', '.doc', '.docx')
+
+UPLOAD_KINDS = {'soil': 'Soil analysis', 'water': 'Water analysis'}
+
+
+def _lab_uploads(project):
+    """The analysis files uploaded on the project, newest first."""
+    raw = project.get('lab_uploads')
+    uploads = ([dict(item) for item in raw if isinstance(item, dict)]
+               if isinstance(raw, list) else [])
+    return sorted(uploads, key=lambda item: (item.get('uploaded_at') or '',
+                                             item.get('id') or 0),
+                  reverse=True)
+
+
+def _save_lab_uploads(project_id, project, uploads):
+    mongo.db.projects.update_one({'id': project_id},
+                                 {'$set': {'lab_uploads': uploads}})
+    project['lab_uploads'] = uploads
+
+
+def _ai_analysis(project, records, uploads):
+    """Built-in analysis: soil score, water findings and the uploaded files."""
+    from irrigation.analyses import scoring
+    from irrigation.analyses.routes import _water_findings, _worst
+
+    findings = []
+    score_rows = []
+    for record in sorted(records['soil'], key=lambda item: item.get('date') or ''):
+        result = scoring.score_record(record)
+        if not result:
+            continue
+        score_rows.append(result)
+        if result['tone'] in ('warning', 'danger', 'dark'):
+            label = ' — '.join(part for part in (record.get('sector'),
+                                                 record.get('zone')) if part)
+            findings.append({
+                'level': 'danger' if result['tone'] == 'dark' else result['tone'],
+                'text': '%s: soil score %.1f / 100 (%s). Weakest: %s '
+                        '(%.0f%%).'
+                        % (label or 'Zone', result['percent'], result['label'],
+                           result['weakest']['label'],
+                           result['weakest']['score_percent']),
+            })
+
+    land = scoring.classify(scoring.average([row['score'] for row in score_rows]))
+
+    latest_water = {}
+    for record in sorted(records['water'], key=lambda item: item.get('date') or ''):
+        key = str(record.get('source_id') or record.get('source') or '')
+        latest_water[key] = record
+    for record in latest_water.values():
+        parts = _water_findings(record)
+        status = _worst(parts)
+        if status in ('warning', 'danger'):
+            name = record.get('source') or 'Water point'
+            for kind, text in parts:
+                if kind == status:
+                    findings.append({'level': kind,
+                                     'text': '%s: %s' % (name, text)})
+
+    if not records['soil']:
+        findings.append({'level': 'secondary',
+                         'text': 'No soil analysis recorded yet. Upload a soil '
+                                 'report or add a soil analysis.'})
+    if not latest_water:
+        findings.append({'level': 'secondary',
+                         'text': 'No water analysis recorded yet. Upload a water '
+                                 'report or add a water analysis.'})
+    if uploads:
+        counts = {'soil': 0, 'water': 0}
+        for item in uploads:
+            if item.get('kind') in counts:
+                counts[item['kind']] += 1
+        findings.append({
+            'level': 'secondary',
+            'text': '%d file(s) uploaded: %d soil, %d water. The built-in '
+                    'rules check the recorded values, not the file content.'
+                    % (len(uploads), counts['soil'], counts['water']),
+        })
+
+    return {
+        'generated_at': datetime.datetime.now().replace(
+            microsecond=0).isoformat(sep=' '),
+        'land_percent': land['percent'] if land else None,
+        'land_label': land['label'] if land else '',
+        'land_tone': land['tone'] if land else 'secondary',
+        'soil_count': len(records['soil']),
+        'water_count': len(records['water']),
+        'report_count': len(lab_data.records(project)),
+        'upload_count': len(uploads),
+        'findings': findings,
+    }
+
+
 def _section_view(project_id, section):
     project = _project_or_redirect(project_id)
     if not project:
@@ -424,6 +524,10 @@ def _section_view(project_id, section):
         suggestions=suggestions,
         lab_rows=_lab_rows(project),
         lab_columns=[label for _key, label in LAB_SOIL_COLUMNS],
+        lab_uploads=_lab_uploads(project),
+        lab_kinds=UPLOAD_KINDS,
+        lab_ai=(project.get('lab_ai')
+                if isinstance(project.get('lab_ai'), dict) else None),
         yearly=sorted(records['yearly'],
                       key=lambda record: (record.get('date') or '',
                                           record.get('id') or 0)),
@@ -748,6 +852,97 @@ def yearly_remove(project_id):
         _save(project_id, project, records)
         flash('Plan entry removed / تمت إزالة بند الخطة', 'success')
     return _section_endpoint(project_id, 'yearly')
+
+
+# Generic section dispatcher for other slug spellings
+@followup_bp.route('/<int:project_id>/lab/upload', methods=['POST'])
+@login_required
+def lab_upload(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    kind = _text('kind')
+    if kind not in UPLOAD_KINDS:
+        flash('Choose the analysis type / اختر نوع التحليل', 'warning')
+        return redirect(url_for('followup.lab', project_id=project_id))
+    upload = request.files.get('file')
+    if upload is None or not upload.filename:
+        flash('Choose a file to upload / اختر ملفا للرفع', 'warning')
+        return redirect(url_for('followup.lab', project_id=project_id))
+    original = secure_filename(upload.filename) or 'analysis'
+    extension = os.path.splitext(original)[1].lower()
+    if extension not in ANALYSIS_EXTENSIONS:
+        flash('File type not allowed / نوع الملف غير مسموح', 'warning')
+        return redirect(url_for('followup.lab', project_id=project_id))
+
+    uploads = _lab_uploads(project)
+    used = [item['id'] for item in uploads if isinstance(item.get('id'), int)]
+    record_id = (max(used) + 1) if used else 1
+    folder = os.path.join(current_app.config.get('UPLOAD_FOLDER', 'uploads'),
+                          'analyses', str(project_id))
+    os.makedirs(folder, exist_ok=True)
+    stamp = int(datetime.datetime.now().timestamp())
+    stored = '%s_%s_%s%s' % (kind, record_id, stamp, extension)
+    upload.save(os.path.join(folder, stored))
+    uploads.append({
+        'id': record_id,
+        'kind': kind,
+        'file': 'analyses/%s/%s' % (project_id, stored),
+        'original_name': original,
+        'size': os.path.getsize(os.path.join(folder, stored)),
+        'note': _text('note'),
+        'uploaded_at': datetime.datetime.now().replace(
+            microsecond=0).isoformat(sep=' '),
+        'uploaded_by': str(getattr(current_user, 'full_name', '') or ''),
+    })
+    _save_lab_uploads(project_id, project, uploads)
+    flash('%s uploaded / تم رفع التحليل' % UPLOAD_KINDS[kind], 'success')
+    return redirect(url_for('followup.lab', project_id=project_id))
+
+
+@followup_bp.route('/<int:project_id>/lab/upload/remove', methods=['POST'])
+@login_required
+def lab_upload_remove(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    kept, removed = [], None
+    for item in _lab_uploads(project):
+        if item.get('id') == record_id:
+            removed = item
+        else:
+            kept.append(item)
+    if removed is None:
+        flash('Uploaded file not found / الملف غير موجود', 'warning')
+    else:
+        path = removed.get('file')
+        if path:
+            try:
+                os.remove(os.path.join(
+                    current_app.config.get('UPLOAD_FOLDER', 'uploads'), path))
+            except OSError:
+                pass
+        _save_lab_uploads(project_id, project, kept)
+        flash('Uploaded file removed / تمت إزالة الملف', 'success')
+    return redirect(url_for('followup.lab', project_id=project_id))
+
+
+@followup_bp.route('/<int:project_id>/lab/ai', methods=['POST'])
+@login_required
+def lab_ai(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    result = _ai_analysis(project, records, _lab_uploads(project))
+    mongo.db.projects.update_one({'id': project_id},
+                                 {'$set': {'lab_ai': result}})
+    flash('AI analyses done / تم التحليل بالذكاء الاصطناعي', 'success')
+    return redirect(url_for('followup.lab', project_id=project_id))
 
 
 # Generic section dispatcher for other slug spellings
