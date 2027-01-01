@@ -32,6 +32,7 @@ from werkzeug.utils import secure_filename
 
 from irrigation.access import require_project
 from irrigation.analyses import lab as lab_data
+from irrigation.analyses import pdf_extract
 from irrigation.extensions import mongo
 
 followup_bp = Blueprint('followup', __name__, url_prefix='/followup')
@@ -424,24 +425,81 @@ def _save_lab_uploads(project_id, project, uploads):
     project['lab_uploads'] = uploads
 
 
+def _file_extract(item):
+    """Read the uploaded file and return the values found inside it."""
+    root = current_app.config.get('UPLOAD_FOLDER', 'uploads')
+    return pdf_extract.extract(os.path.join(root, item.get('file') or ''))
+
+
+def _extract_findings(item, extraction):
+    """Findings that come from the text read inside one uploaded file."""
+    from irrigation.analyses import scoring
+    from irrigation.analyses.routes import _water_findings
+
+    name = item.get('original_name') or item.get('file') or 'file'
+    kind = item.get('kind')
+    rows = [{'level': 'secondary',
+             'text': 'File: %s (%s).' % (name, UPLOAD_KINDS.get(kind, kind))}]
+    if not extraction.get('rows'):
+        rows.append({'level': 'secondary',
+                     'text': 'No text could be read from the file (scanned '
+                             'document or image).'})
+        return rows
+
+    if extraction.get('brief'):
+        rows.append({'level': 'secondary',
+                     'text': 'Read from the file: %s.' % extraction['brief']})
+    values = extraction.get('values') or {}
+    if kind == 'water':
+        parts = _water_findings(dict(values, source=name))
+        alerts = [row for row in parts if row[0] in ('warning', 'danger')]
+        for level, text in alerts:
+            rows.append({'level': level, 'text': text})
+        if not alerts:
+            rows.append({'level': 'success',
+                         'text': 'Water values are within the usual range.'})
+    else:
+        result = scoring.score_record(values)
+        if result:
+            rows.append({
+                'level': result['tone'] if result['tone'] in (
+                    'success', 'warning', 'danger', 'dark') else 'primary',
+                'text': 'Soil score from the file: %.1f / 100 (%s). '
+                        'Weakest: %s (%.0f%%).'
+                        % (result['percent'], result['label'],
+                           result['weakest']['label'],
+                           result['weakest']['score_percent']),
+            })
+        for note in _soil_notes(values, DEFAULT_PROFILE):
+            level = 'warning' if ' is low' in note or ' is high' in note else 'success'
+            if note.startswith('Soil is within range'):
+                continue
+            rows.append({'level': level, 'text': 'From the file: %s' % note})
+    return rows
+
+
 def _ai_analysis(project, records, uploads, focus=None):
     """Built-in analysis: soil score, water findings and the uploaded files.
 
-    With ``focus`` (one uploaded file), the analysis reads only the records
-    of that kind (soil or water).
+    With ``focus`` (one uploaded file), the analysis reads that file and the
+    records of its kind (soil or water). Without it, it reads every uploaded
+    file and every recorded analysis.
     """
     from irrigation.analyses import scoring
     from irrigation.analyses.routes import _water_findings, _worst
 
     kind = (focus or {}).get('kind')
     findings = []
-    if focus:
-        findings.append({
-            'level': 'secondary',
-            'text': 'File: %s (%s).'
-                    % (focus.get('original_name') or focus.get('file') or 'file',
-                       UPLOAD_KINDS.get(kind, kind)),
-        })
+    targets = [focus] if focus else list(uploads or [])
+    extractions = []
+    for item in targets:
+        extraction = _file_extract(item)
+        extractions.append(extraction)
+        findings.extend(_extract_findings(item, extraction))
+    focus_ext = extractions[0] if focus else None
+    focus_values = (focus_ext or {}).get('values') or {}
+    text_read = any(entry.get('rows') for entry in extractions)
+
     land = None
     score_rows = []
     if kind in (None, 'soil'):
@@ -462,7 +520,10 @@ def _ai_analysis(project, records, uploads, focus=None):
                                result['weakest']['score_percent']),
                 })
 
-        land = scoring.classify(scoring.average([row['score'] for row in score_rows]))
+        if focus and focus_values:
+            land = scoring.score_record(focus_values)
+        if not land:
+            land = scoring.classify(scoring.average([row['score'] for row in score_rows]))
 
     latest_water = {}
     if kind in (None, 'water'):
@@ -479,29 +540,37 @@ def _ai_analysis(project, records, uploads, focus=None):
                         findings.append({'level': level,
                                          'text': '%s: %s' % (name, text)})
 
-    if kind in (None, 'soil') and not records['soil']:
+    if kind in (None, 'soil') and not records['soil'] and not (
+            focus and focus_values):
         findings.append({'level': 'secondary',
                          'text': 'No soil analysis recorded yet. Upload a soil '
                                  'report or add a soil analysis.'})
-    if kind in (None, 'water') and not latest_water:
+    if kind in (None, 'water') and not latest_water and not (
+            focus and focus_values):
         findings.append({'level': 'secondary',
                          'text': 'No water analysis recorded yet. Upload a water '
                                  'report or add a water analysis.'})
-    if focus:
-        findings.append({
-            'level': 'secondary',
-            'text': 'The built-in rules check the recorded values, not the '
-                    'file content.',
-        })
-    elif uploads:
+    if targets:
+        if text_read:
+            findings.append({
+                'level': 'secondary',
+                'text': 'The built-in rules check the recorded values and the '
+                        'text read from the uploaded files.',
+            })
+        else:
+            findings.append({
+                'level': 'secondary',
+                'text': 'The built-in rules check the recorded values. No text '
+                        'could be read from the uploaded files.',
+            })
+    if not focus and uploads:
         counts = {'soil': 0, 'water': 0}
         for item in uploads:
             if item.get('kind') in counts:
                 counts[item['kind']] += 1
         findings.append({
             'level': 'secondary',
-            'text': '%d file(s) uploaded: %d soil, %d water. The built-in '
-                    'rules check the recorded values, not the file content.'
+            'text': '%d file(s) uploaded: %d soil, %d water.'
                     % (len(uploads), counts['soil'], counts['water']),
         })
 
@@ -1002,21 +1071,10 @@ def lab_upload_view(project_id, record_id):
         flash('Uploaded file not found / الملف غير موجود', 'warning')
         return redirect(url_for('followup.lab', project_id=project_id))
     records = _records(project)
-    extension = os.path.splitext(item.get('file') or '')[1].lower()
-    if extension == '.pdf':
-        preview = 'pdf'
-    elif extension in ('.jpg', '.jpeg', '.png', '.webp'):
-        preview = 'image'
-    else:
-        preview = 'other'
     return render_template(
         'followup/lab_view.html',
         project=project,
         item=item,
-        item_view=dict(item, kind_label=UPLOAD_KINDS.get(
-            item.get('kind'), item.get('kind') or '')),
-        preview=preview,
-        file_url=url_for('auth.uploaded_file', filename=item.get('file')),
         synthesis=_synthesis(project, records, item),
     )
 
@@ -1028,10 +1086,8 @@ def _average_value(rows, key):
     return (sum(values) / len(values)) if values else None
 
 
-def _synthesis(project, records, item):
-    """Clean form of one uploaded file: the recorded values of its kind."""
-    kind = item.get('kind')
-    result = _ai_analysis(project, records, [item], focus=item)
+def _recorded_table(records, kind):
+    """Fallback table: the averages of the recorded analyses of that kind."""
     if kind == 'water':
         rows = records['water']
         specs = (('ph', 'pH', '%.1f'), ('ec', 'EC (dS/m)', '%.2f'),
@@ -1043,15 +1099,34 @@ def _synthesis(project, records, item):
         specs = (('ph', 'pH', '%.1f'), ('ec', 'EC (dS/m)', '%.2f'),
                  ('om', 'OM (%)', '%.1f'), ('n', 'N (ppm)', '%g'),
                  ('p', 'P (ppm)', '%g'), ('k', 'K (ppm)', '%g'))
-    fields = []
+    table = []
     for key, label, fmt in specs:
         value = _average_value(rows, key)
-        fields.append({'label': label,
-                       'value': fmt % value if value is not None else '—'})
+        table.append({'label': label,
+                      'cells': [fmt % value if value is not None else '—']})
+    return {'columns': ['Average'], 'rows': table, 'record_count': len(rows)}
+
+
+def _synthesis(project, records, item):
+    """Result table of one uploaded file: the values read inside the file."""
+    kind = item.get('kind')
+    extraction = _file_extract(item)
+    result = _ai_analysis(project, records, [item], focus=item)
+    if extraction.get('rows'):
+        table = {'columns': extraction['columns'], 'rows': extraction['rows'],
+                 'record_count': len(records['water' if kind == 'water' else 'soil'])}
+        note = ''
+    else:
+        table = _recorded_table(records, kind)
+        note = ('No text could be read from the file (scanned document or '
+                'image). The table shows the averages of the recorded analyses. / '
+                'لا يوجد نص مقروء من الملف. الجدول يعرض معدل التحاليل المسجلة.')
     return {
         'kind_label': UPLOAD_KINDS.get(kind, kind or ''),
-        'record_count': len(rows),
-        'fields': fields,
+        'record_count': table['record_count'],
+        'columns': table['columns'],
+        'rows': table['rows'],
+        'note': note,
         'score': result['land_percent'] if kind == 'soil' else None,
         'score_label': result['land_label'] if kind == 'soil' else '',
         'score_tone': result['land_tone'],

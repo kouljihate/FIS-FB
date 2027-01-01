@@ -472,45 +472,6 @@
 </div>
 {% endif %}
 
-{% if lab_ai %}
-<div class="card shadow-sm mb-3">
-    <div class="card-header">
-        <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
-        {% if lab_ai.source %}
-        <span class="badge bg-secondary ms-2">{{ lab_ai.source }}</span>
-        {% endif %}
-        <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
-    </div>
-    <div class="card-body">
-        <div class="small text-muted mb-2">
-            Soil records / تحاليل التربة: {{ lab_ai.soil_count }} ·
-            Water records / تحاليل الماء: {{ lab_ai.water_count }} ·
-            Lab reports / تقارير المخبر: {{ lab_ai.report_count }} ·
-            Uploaded files / الملفات المرفوعة: {{ lab_ai.upload_count }}
-        </div>
-        {% if lab_ai.land_percent is not none %}
-        <div class="mb-2">
-            <span class="badge bg-{{ 'success' if lab_ai.land_tone == 'success' else
-                                    'warning text-dark' if lab_ai.land_tone == 'warning' else
-                                    'danger' if lab_ai.land_tone in ('danger', 'dark') else 'primary' }}">
-                Land score (SQI): {{ '%.1f'|format(lab_ai.land_percent) }} / 100
-                {{ lab_ai.land_label }}
-            </span>
-        </div>
-        {% endif %}
-        <ul class="mb-0 ps-3">
-            {% for item in lab_ai.findings %}
-            <li class="text-{{ 'danger' if item.level == 'danger' else
-                               'warning' if item.level == 'warning' else
-                               'muted' if item.level == 'secondary' else 'success' }}">
-                {{ item.text }}
-            </li>
-            {% endfor %}
-        </ul>
-    </div>
-</div>
-{% endif %}
-
 <div class="card shadow-sm mb-3">
     <div class="card-header">
         <strong><i class="bi bi-file-earmark-medical"></i> Soil Analyses /
@@ -570,6 +531,45 @@
     </div>
 </div>
 
+{% if lab_ai %}
+<div class="card shadow-sm mb-3">
+    <div class="card-header">
+        <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
+        {% if lab_ai.source %}
+        <span class="badge bg-secondary ms-2">{{ lab_ai.source }}</span>
+        {% endif %}
+        <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
+    </div>
+    <div class="card-body">
+        <div class="small text-muted mb-2">
+            Soil records / تحاليل التربة: {{ lab_ai.soil_count }} ·
+            Water records / تحاليل الماء: {{ lab_ai.water_count }} ·
+            Lab reports / تقارير المخبر: {{ lab_ai.report_count }} ·
+            Uploaded files / الملفات المرفوعة: {{ lab_ai.upload_count }}
+        </div>
+        {% if lab_ai.land_percent is not none %}
+        <div class="mb-2">
+            <span class="badge bg-{{ 'success' if lab_ai.land_tone == 'success' else
+                                    'warning text-dark' if lab_ai.land_tone == 'warning' else
+                                    'danger' if lab_ai.land_tone in ('danger', 'dark') else 'primary' }}">
+                Land score (SQI): {{ '%.1f'|format(lab_ai.land_percent) }} / 100
+                {{ lab_ai.land_label }}
+            </span>
+        </div>
+        {% endif %}
+        <ul class="mb-0 ps-3">
+            {% for item in lab_ai.findings %}
+            <li class="text-{{ 'danger' if item.level == 'danger' else
+                               'warning' if item.level == 'warning' else
+                               'muted' if item.level == 'secondary' else 'success' }}">
+                {{ item.text }}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
 <!-- AI Analyses Modal -->
 <div class="modal fade" id="aiAnalysesModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -583,9 +583,9 @@
                 </div>
                 <div class="modal-body">
                     The built-in AI reads the recorded soil analyses and water analyses,
-                    then lists the weak points and the uploaded files.
+                    and the text of the uploaded files. Then it lists the weak points.
                     <span lang="ar">يقرأ الذكاء الاصطناعي تحاليل التربة والماء المسجلة،
-                    ثم يعرض نقاط الضعف والملفات المرفوعة.</span>
+                    ونص الملفات المرفوعة، ثم يعرض نقاط الضعف.</span>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">

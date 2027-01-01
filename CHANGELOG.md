@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.19 - 2027-01-01
+
+### Changed
+- View button shows only the result table, no PDF preview.|Changed: AI Analyses result card is now the last card of the lab page.|Added: pypdf reads the text of uploaded PDF reports; the Analyse button and the AI Analyses button now list the values found in the file (soil per depth, water readings) with score and advice.|Fixed: Analyse on an uploaded file no longer depends only on recorded analyses.
+
 ## 0.5.18 - 2027-01-01
 
 ### Added

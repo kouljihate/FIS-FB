@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Analysis form / بطاقة التحليل{% endblock %}
+{% block title %}Analysis result / نتيجة التحليل{% endblock %}
 
 {% block content %}
 <div class="wf-page-header mb-3">
@@ -16,36 +16,12 @@
        href="{{ url_for('followup.lab', project_id=project.id) }}">
         <i class="bi bi-arrow-left"></i> Back to Lab Analyses / رجوع
     </a>
-    <a class="btn btn-sm btn-outline-primary" href="{{ file_url }}" target="_blank">
-        <i class="bi bi-box-arrow-up-right"></i> Open the file / فتح الملف
-    </a>
 </div>
 
-{#- The uploaded document as delivered -#}
-<div class="card shadow-sm mb-3">
-    <div class="card-header">
-        <strong><i class="bi bi-file-earmark-text"></i> Uploaded document / الملف المرفوع</strong>
-    </div>
-    <div class="card-body">
-        {% if preview == 'pdf' %}
-        <iframe src="{{ file_url }}" title="Uploaded analysis file"
-                style="width: 100%; height: 70vh; border: 0;"></iframe>
-        {% elif preview == 'image' %}
-        <img src="{{ file_url }}" alt="{{ item.original_name or 'Uploaded analysis' }}"
-             class="img-fluid rounded border">
-        {% else %}
-        <p class="text-muted mb-0">
-            This file type has no preview in the page. Use the Open button. /
-            لا توجد معاينة لهذا النوع في الصفحة. استعمل زر الفتح.
-        </p>
-        {% endif %}
-    </div>
-</div>
-
-{#- The clean form: the file and the recorded values of its kind -#}
+{#- The result table only: the values read inside the uploaded file -#}
 <div class="card shadow-sm mb-3">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <strong><i class="bi bi-clipboard2-data"></i> Synthesis form / بطاقة التلخيص</strong>
+        <strong><i class="bi bi-clipboard2-data"></i> Analysis result / نتيجة التحليل</strong>
         {% if synthesis.score is not none %}
         <span class="badge bg-{{ 'success' if synthesis.score_tone == 'success' else
                                 'warning text-dark' if synthesis.score_tone == 'warning' else
@@ -54,47 +30,43 @@
         </span>
         {% endif %}
     </div>
-    <div class="card-body">
-        <form class="row g-2" onsubmit="return false;">
-            <div class="col-md-4">
-                <label class="form-label">Type / النوع</label>
-                <input type="text" class="form-control" value="{{ item_view.kind_label }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Note / ملاحظة</label>
-                <input type="text" class="form-control" value="{{ item.note or '—' }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Uploaded / تاريخ الرفع</label>
-                <input type="text" class="form-control latin-number"
-                       value="{{ item.uploaded_at or '—' }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Uploaded by / رافعه</label>
-                <input type="text" class="form-control" value="{{ item.uploaded_by or '—' }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Recorded analyses / التحاليل المسجلة</label>
-                <input type="text" class="form-control latin-number"
-                       value="{{ synthesis.record_count }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">File ID / رقم الملف</label>
-                <input type="text" class="form-control latin-number" value="{{ item.id }}" readonly>
-            </div>
-            {% for field in synthesis.fields %}
-            <div class="col-md-4">
-                <label class="form-label">{{ field.label }} — average / المعدل</label>
-                <input type="text" class="form-control latin-number"
-                       value="{{ field.value }}" readonly>
-            </div>
-            {% endfor %}
-        </form>
-        {% if synthesis.findings %}
-        <hr>
-        <div class="small text-muted mb-1">
-            Findings / النتائج (built-in rules):
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Parameter<br><span class="ar-text">القياس</span></th>
+                        {% for column in synthesis.columns %}
+                        <th class="text-center latin-number">{{ column }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in synthesis.rows %}
+                    <tr class="align-middle">
+                        <td>{{ row.label }}</td>
+                        {% for cell in row.cells %}
+                        <td class="text-center latin-number">{{ cell }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="{{ 1 + synthesis.columns|length }}" class="text-center text-muted py-4">
+                            No value could be read from the file / لا توجد قيمة مقروءة من الملف
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+    </div>
+    {% if synthesis.note or synthesis.findings %}
+    <div class="card-body border-top">
+        {% if synthesis.note %}
+        <p class="small text-muted mb-2">{{ synthesis.note }}</p>
+        {% endif %}
+        {% if synthesis.findings %}
+        <div class="small text-muted mb-1">Findings / النتائج (built-in rules):</div>
         <ul class="mb-0 ps-3">
             {% for row in synthesis.findings %}
             <li class="text-{{ 'danger' if row.level == 'danger' else
@@ -106,5 +78,6 @@
         </ul>
         {% endif %}
     </div>
+    {% endif %}
 </div>
 {% endblock %}
