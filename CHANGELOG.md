@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.22 - 2027-01-01
+
+### Added
+- Lab Result Trend sub-tab under Follow Up. It shows two line graphs (Chart.js): soil analyses trend and water analyses trend over time, with a select to pick the reading.
+
 ## 0.5.21 - 2027-01-01
 
 ### Added

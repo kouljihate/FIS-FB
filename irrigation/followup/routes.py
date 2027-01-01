@@ -716,6 +716,69 @@ def lab(project_id):
 
 
 # ---------------------------------------------------------------------------
+# 7b. Lab Result Trend: the recorded analyses as graphs over time
+# ---------------------------------------------------------------------------
+#: The readings shown in the trend graphs: key and label.
+SOIL_TREND = (
+    ('ph', 'pH'),
+    ('ec', 'EC (dS/m)'),
+    ('om', 'Organic matter (%)'),
+    ('n', 'Nitrogen (ppm)'),
+    ('p', 'Phosphorus (ppm)'),
+    ('k', 'Potassium (ppm)'),
+)
+WATER_TREND = (
+    ('ph', 'pH'),
+    ('ec', 'EC (dS/m)'),
+    ('tds', 'TDS (ppm)'),
+    ('hardness', 'Hardness (mg/L)'),
+    ('nitrate', 'Nitrate (ppm)'),
+)
+
+
+def _num(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _trend(records, specs):
+    """Trend series of one analysis kind, oldest first, one point per record."""
+    rows = sorted((record for record in records if record.get('date')),
+                  key=lambda record: record['date'])
+    labels = []
+    for record in rows:
+        place = record.get('source') or ' — '.join(
+            part for part in (record.get('sector'), record.get('zone')) if part)
+        parts = [record.get('date') or '']
+        if place:
+            parts.append(place)
+        labels.append(' · '.join(parts))
+    series = []
+    for key, label in specs:
+        data = [_num(record.get(key)) for record in rows]
+        if any(value is not None for value in data):
+            series.append({'key': key, 'label': label, 'data': data})
+    return {'labels': labels, 'series': series, 'count': len(rows)}
+
+
+@followup_bp.route('/<int:project_id>/lab-trend')
+@followup_bp.route('/<int:project_id>/lab_trend')
+@login_required
+def lab_trend(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    records = _records(project)
+    return render_template(
+        'followup/lab_trend.html',
+        project=project,
+        soil_trend=_trend(records['soil'], SOIL_TREND),
+        water_trend=_trend(records['water'], WATER_TREND),
+    )
+
+
+# ---------------------------------------------------------------------------
 # 1. Soil analysis
 # ---------------------------------------------------------------------------
 @followup_bp.route('/<int:project_id>/soil/add', methods=['POST'])
