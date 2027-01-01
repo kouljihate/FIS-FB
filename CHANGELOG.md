@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.18 - 2027-01-01
+
+### Added
+- circle View button on every uploaded file in Page 17.2 that opens a clean synthesis form (file preview, file data, average readings and built-in findings)
+
 ## 0.5.17 - 2027-01-01
 
 ### Added

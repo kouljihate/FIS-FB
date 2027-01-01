@@ -436,6 +436,11 @@
                         <td class="latin-number">{{ item.uploaded_at or '—' }}</td>
                         <td class="text-center">
                             <div class="d-inline-flex gap-1">
+                                <a class="btn btn-circle btn-sm btn-outline-primary upload-view"
+                                   href="{{ url_for('followup.lab_upload_view', project_id=project.id, record_id=item.id) }}"
+                                   title="View / عرض">
+                                    <i class="bi bi-eye"></i>
+                                </a>
                                 <form method="POST"
                                       action="{{ url_for('followup.lab_upload_ai', project_id=project.id) }}">
                                     <input type="hidden" name="record_id" value="{{ item.id }}">

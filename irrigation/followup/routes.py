@@ -990,6 +990,75 @@ def lab_upload_ai(project_id):
     return redirect(url_for('followup.lab', project_id=project_id))
 
 
+@followup_bp.route('/<int:project_id>/lab/upload/<int:record_id>/view')
+@login_required
+def lab_upload_view(project_id, record_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    item = next((upload for upload in _lab_uploads(project)
+                 if upload.get('id') == record_id), None)
+    if item is None:
+        flash('Uploaded file not found / الملف غير موجود', 'warning')
+        return redirect(url_for('followup.lab', project_id=project_id))
+    records = _records(project)
+    extension = os.path.splitext(item.get('file') or '')[1].lower()
+    if extension == '.pdf':
+        preview = 'pdf'
+    elif extension in ('.jpg', '.jpeg', '.png', '.webp'):
+        preview = 'image'
+    else:
+        preview = 'other'
+    return render_template(
+        'followup/lab_view.html',
+        project=project,
+        item=item,
+        item_view=dict(item, kind_label=UPLOAD_KINDS.get(
+            item.get('kind'), item.get('kind') or '')),
+        preview=preview,
+        file_url=url_for('auth.uploaded_file', filename=item.get('file')),
+        synthesis=_synthesis(project, records, item),
+    )
+
+
+def _average_value(rows, key):
+    """Mean of the numeric values of one reading, or None."""
+    values = [row.get(key) for row in rows
+              if isinstance(row.get(key), (int, float))]
+    return (sum(values) / len(values)) if values else None
+
+
+def _synthesis(project, records, item):
+    """Clean form of one uploaded file: the recorded values of its kind."""
+    kind = item.get('kind')
+    result = _ai_analysis(project, records, [item], focus=item)
+    if kind == 'water':
+        rows = records['water']
+        specs = (('ph', 'pH', '%.1f'), ('ec', 'EC (dS/m)', '%.2f'),
+                 ('tds', 'TDS (ppm)', '%g'),
+                 ('hardness', 'Hardness (mg/L)', '%g'),
+                 ('nitrate', 'Nitrate (ppm)', '%g'))
+    else:
+        rows = records['soil']
+        specs = (('ph', 'pH', '%.1f'), ('ec', 'EC (dS/m)', '%.2f'),
+                 ('om', 'OM (%)', '%.1f'), ('n', 'N (ppm)', '%g'),
+                 ('p', 'P (ppm)', '%g'), ('k', 'K (ppm)', '%g'))
+    fields = []
+    for key, label, fmt in specs:
+        value = _average_value(rows, key)
+        fields.append({'label': label,
+                       'value': fmt % value if value is not None else '—'})
+    return {
+        'kind_label': UPLOAD_KINDS.get(kind, kind or ''),
+        'record_count': len(rows),
+        'fields': fields,
+        'score': result['land_percent'] if kind == 'soil' else None,
+        'score_label': result['land_label'] if kind == 'soil' else '',
+        'score_tone': result['land_tone'],
+        'findings': result['findings'],
+    }
+
+
 # ---------------------------------------------------------------------------
 # 6b. AI Calendar suggestion for Yearly Planning
 # ---------------------------------------------------------------------------
