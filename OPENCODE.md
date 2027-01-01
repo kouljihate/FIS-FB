@@ -4,7 +4,7 @@
 Irrigation Planning System - A Flask-based web application for irrigation planning and management.
 
 ## Current Version
-- **Version**: 0.5.23
+- **Version**: 0.5.24
 - **Last Updated**: 2027-01-01
 
 ## Architecture Overview
@@ -93,7 +93,8 @@ Built with the Sectors layout (header, table card with a circle-button toolbar, 
 
 #### 10. Follow Up
 - **History of Visit**: every recorded reading, newest first
-- **Visit**: field visit with photos/videos and observations
+- **Visit**: field visit with photos/videos and observations (reachable by URL;
+  the Visit sub-tab is no longer shown in the Follow Up sub-nav)
 - **Suggest**: suggestions derived from the readings
 - **Yearly Planning**: the activities planned for the year (date, tree/crop,
   sector/zone, activity, notes) with add and remove; one 12-month yearly
@@ -220,7 +221,7 @@ With sub-tabs:
 - **Validation**: Charts - Standard
 - **Estimation**: Pricing - ROI - Result
 - **Report**: DPA (list of the printed chapters, entry states and the circle button that generates the report). The printable report keeps "En-tête & documents" (report settings) and "Imprimer / PDF" in its toolbar.
-- **Follow Up**: History of Visit - Visit - Suggest - Yearly Planning - Lab Analyses - Lab Result Trend
+- **Follow Up**: History of Visit - Suggest - Yearly Planning - Lab Analyses - Lab Result Trend
 - **Analyses**: Water - Soil - Synthes - Lab Reports
 
 ### API Endpoints
@@ -244,7 +245,7 @@ Key API endpoints for rebuild:
 
 ### Version Control
 - Git branches: `project-settings-v1`
-- Version: 0.5.23
+- Version: 0.5.24
 - Changelog: CHANGELOG.md
 - **ALWAYS bump the version on every change (never forget).** Increment `__version__` in
   `irrigation/__init__.py` (patch `+1`, e.g. `0.3.44` -> `0.3.45`), add a dated `## <version> - YYYY-MM-DD`

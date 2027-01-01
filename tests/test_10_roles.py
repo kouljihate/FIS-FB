@@ -112,7 +112,7 @@ TABS: list[tuple[str, list[str]]] = [
     ('Validation', ['Charts', 'Standard']),
     ('Estimation', ['Pricing', 'ROI', 'Result']),
     ('Report', ['DPA']),
-    ('Follow Up', ['History of Visit', 'Visit', 'Suggest', 'Yearly Planning',
+    ('Follow Up', ['History of Visit', 'Suggest', 'Yearly Planning',
                    'Lab Analyses', 'Lab Result Trend']),
 ]
 
@@ -121,7 +121,7 @@ OWNER_TABS: list[tuple[str, list[str]]] = [
     ('Map Overview', []),
     ('Estimation', ['Pricing', 'ROI', 'Result']),
     ('Report', ['DPA']),
-    ('Follow Up', ['History of Visit', 'Visit', 'Suggest', 'Yearly Planning',
+    ('Follow Up', ['History of Visit', 'Suggest', 'Yearly Planning',
                    'Lab Analyses', 'Lab Result Trend']),
 ]
 

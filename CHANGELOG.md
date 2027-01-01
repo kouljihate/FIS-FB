@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.24 - 2027-01-01
+
+### Changed
+- Follow Up sub-nav shows History of Visit, Suggest, Yearly Planning, Lab Analyses and Lab Result Trend. The Visit page stays reachable by URL.
+
 ## 0.5.23 - 2027-01-01
 
 ### Added

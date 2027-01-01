@@ -239,7 +239,6 @@
                                     'followup_camel.index', 'followup_camel.soil', 'followup_camel.water', 'followup_camel.history', 'followup_camel.visit', 'followup_camel.suggest', 'followup_camel.section', 'followup_camel.yearly', 'followup_camel.lab', 'followup_camel.lab_trend'] %}
             {% set workflow_subnav = [
                 ('followup.history', url_for('followup.history', project_id=workflow_project_id), 'History of Visit / سجل الزيارات', 'bi-clock-history', False),
-                ('followup.visit', url_for('followup.visit', project_id=workflow_project_id), 'Visit / زيارة', 'bi-camera', False),
                 ('followup.suggest', url_for('followup.suggest', project_id=workflow_project_id), 'Suggest / اقتراح', 'bi-lightbulb', False),
                 ('followup.yearly', url_for('followup.yearly', project_id=workflow_project_id), 'Yearly Planning / التخطيط السنوي', 'bi-calendar3', False),
                 ('followup.lab', url_for('followup.lab', project_id=workflow_project_id), 'Lab Analyses / تحليل المخبر', 'bi-file-earmark-medical', False),
