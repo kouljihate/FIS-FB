@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.17 - 2027-01-01
+
+### Added
+- Action column with a circle Analyse button on every uploaded file in Page 17.2 (Follow Up - Lab Analyses); the built-in AI reads the records of that file kind and shows the file name in the result card
+
 ## 0.5.16 - 2027-01-01
 
 ### Added

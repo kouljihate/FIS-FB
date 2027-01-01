@@ -420,7 +420,7 @@
                         <th>File<br><span class="ar-text">الملف</span></th>
                         <th>Note<br><span class="ar-text">ملاحظة</span></th>
                         <th>Uploaded<br><span class="ar-text">تاريخ الرفع</span></th>
-                        <th></th>
+                        <th class="text-center">Action<br><span class="ar-text">إجراء</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -434,16 +434,26 @@
                         </td>
                         <td>{{ item.note or '—' }}</td>
                         <td class="latin-number">{{ item.uploaded_at or '—' }}</td>
-                        <td class="text-end">
-                            <form method="POST"
-                                  action="{{ url_for('followup.lab_upload_remove', project_id=project.id) }}"
-                                  onsubmit="return confirm('Remove this file? / إزالة هذا الملف؟');">
-                                <input type="hidden" name="record_id" value="{{ item.id }}">
-                                <button type="submit" class="btn btn-circle btn-sm btn-outline-danger"
-                                        title="Remove / إزالة">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </form>
+                        <td class="text-center">
+                            <div class="d-inline-flex gap-1">
+                                <form method="POST"
+                                      action="{{ url_for('followup.lab_upload_ai', project_id=project.id) }}">
+                                    <input type="hidden" name="record_id" value="{{ item.id }}">
+                                    <button type="submit" class="btn btn-circle btn-sm btn-warning upload-analyse"
+                                            title="Analyse / تحليل">
+                                        <i class="bi bi-magic"></i>
+                                    </button>
+                                </form>
+                                <form method="POST"
+                                      action="{{ url_for('followup.lab_upload_remove', project_id=project.id) }}"
+                                      onsubmit="return confirm('Remove this file? / إزالة هذا الملف؟');">
+                                    <input type="hidden" name="record_id" value="{{ item.id }}">
+                                    <button type="submit" class="btn btn-circle btn-sm btn-outline-danger"
+                                            title="Remove / إزالة">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -461,6 +471,9 @@
 <div class="card shadow-sm mb-3">
     <div class="card-header">
         <strong><i class="bi bi-robot"></i> AI Analyses result / نتيجة التحليل بالذكاء الاصطناعي</strong>
+        {% if lab_ai.source %}
+        <span class="badge bg-secondary ms-2">{{ lab_ai.source }}</span>
+        {% endif %}
         <span class="small text-muted ms-2 latin-number">{{ lab_ai.generated_at }}</span>
     </div>
     <div class="card-body">

@@ -424,55 +424,76 @@ def _save_lab_uploads(project_id, project, uploads):
     project['lab_uploads'] = uploads
 
 
-def _ai_analysis(project, records, uploads):
-    """Built-in analysis: soil score, water findings and the uploaded files."""
+def _ai_analysis(project, records, uploads, focus=None):
+    """Built-in analysis: soil score, water findings and the uploaded files.
+
+    With ``focus`` (one uploaded file), the analysis reads only the records
+    of that kind (soil or water).
+    """
     from irrigation.analyses import scoring
     from irrigation.analyses.routes import _water_findings, _worst
 
+    kind = (focus or {}).get('kind')
     findings = []
+    if focus:
+        findings.append({
+            'level': 'secondary',
+            'text': 'File: %s (%s).'
+                    % (focus.get('original_name') or focus.get('file') or 'file',
+                       UPLOAD_KINDS.get(kind, kind)),
+        })
+    land = None
     score_rows = []
-    for record in sorted(records['soil'], key=lambda item: item.get('date') or ''):
-        result = scoring.score_record(record)
-        if not result:
-            continue
-        score_rows.append(result)
-        if result['tone'] in ('warning', 'danger', 'dark'):
-            label = ' — '.join(part for part in (record.get('sector'),
-                                                 record.get('zone')) if part)
-            findings.append({
-                'level': 'danger' if result['tone'] == 'dark' else result['tone'],
-                'text': '%s: soil score %.1f / 100 (%s). Weakest: %s '
-                        '(%.0f%%).'
-                        % (label or 'Zone', result['percent'], result['label'],
-                           result['weakest']['label'],
-                           result['weakest']['score_percent']),
-            })
+    if kind in (None, 'soil'):
+        for record in sorted(records['soil'], key=lambda item: item.get('date') or ''):
+            result = scoring.score_record(record)
+            if not result:
+                continue
+            score_rows.append(result)
+            if result['tone'] in ('warning', 'danger', 'dark'):
+                label = ' — '.join(part for part in (record.get('sector'),
+                                                     record.get('zone')) if part)
+                findings.append({
+                    'level': 'danger' if result['tone'] == 'dark' else result['tone'],
+                    'text': '%s: soil score %.1f / 100 (%s). Weakest: %s '
+                            '(%.0f%%).'
+                            % (label or 'Zone', result['percent'], result['label'],
+                               result['weakest']['label'],
+                               result['weakest']['score_percent']),
+                })
 
-    land = scoring.classify(scoring.average([row['score'] for row in score_rows]))
+        land = scoring.classify(scoring.average([row['score'] for row in score_rows]))
 
     latest_water = {}
-    for record in sorted(records['water'], key=lambda item: item.get('date') or ''):
-        key = str(record.get('source_id') or record.get('source') or '')
-        latest_water[key] = record
-    for record in latest_water.values():
-        parts = _water_findings(record)
-        status = _worst(parts)
-        if status in ('warning', 'danger'):
-            name = record.get('source') or 'Water point'
-            for kind, text in parts:
-                if kind == status:
-                    findings.append({'level': kind,
-                                     'text': '%s: %s' % (name, text)})
+    if kind in (None, 'water'):
+        for record in sorted(records['water'], key=lambda item: item.get('date') or ''):
+            key = str(record.get('source_id') or record.get('source') or '')
+            latest_water[key] = record
+        for record in latest_water.values():
+            parts = _water_findings(record)
+            status = _worst(parts)
+            if status in ('warning', 'danger'):
+                name = record.get('source') or 'Water point'
+                for level, text in parts:
+                    if level == status:
+                        findings.append({'level': level,
+                                         'text': '%s: %s' % (name, text)})
 
-    if not records['soil']:
+    if kind in (None, 'soil') and not records['soil']:
         findings.append({'level': 'secondary',
                          'text': 'No soil analysis recorded yet. Upload a soil '
                                  'report or add a soil analysis.'})
-    if not latest_water:
+    if kind in (None, 'water') and not latest_water:
         findings.append({'level': 'secondary',
                          'text': 'No water analysis recorded yet. Upload a water '
                                  'report or add a water analysis.'})
-    if uploads:
+    if focus:
+        findings.append({
+            'level': 'secondary',
+            'text': 'The built-in rules check the recorded values, not the '
+                    'file content.',
+        })
+    elif uploads:
         counts = {'soil': 0, 'water': 0}
         for item in uploads:
             if item.get('kind') in counts:
@@ -487,6 +508,7 @@ def _ai_analysis(project, records, uploads):
     return {
         'generated_at': datetime.datetime.now().replace(
             microsecond=0).isoformat(sep=' '),
+        'source': (focus or {}).get('original_name') or '',
         'land_percent': land['percent'] if land else None,
         'land_label': land['label'] if land else '',
         'land_tone': land['tone'] if land else 'secondary',
@@ -942,6 +964,29 @@ def lab_ai(project_id):
     mongo.db.projects.update_one({'id': project_id},
                                  {'$set': {'lab_ai': result}})
     flash('AI analyses done / تم التحليل بالذكاء الاصطناعي', 'success')
+    return redirect(url_for('followup.lab', project_id=project_id))
+
+
+@followup_bp.route('/<int:project_id>/lab/upload/analyse', methods=['POST'])
+@login_required
+def lab_upload_ai(project_id):
+    project = _project_or_redirect(project_id)
+    if not project:
+        return redirect(url_for('project.index'))
+    try:
+        record_id = int(_text('record_id'))
+    except ValueError:
+        record_id = None
+    item = next((upload for upload in _lab_uploads(project)
+                 if upload.get('id') == record_id), None)
+    if item is None:
+        flash('Uploaded file not found / الملف غير موجود', 'warning')
+    else:
+        records = _records(project)
+        result = _ai_analysis(project, records, [item], focus=item)
+        mongo.db.projects.update_one({'id': project_id},
+                                     {'$set': {'lab_ai': result}})
+        flash('File analysed / تم تحليل الملف', 'success')
     return redirect(url_for('followup.lab', project_id=project_id))
 
 
